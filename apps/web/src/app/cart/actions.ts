@@ -117,16 +117,17 @@ export async function addToCartAction(formData: FormData) {
 export async function updateQtyAction(formData: FormData) {
   const itemId = String(formData.get('itemId') ?? '');
   const qty = Number(formData.get('qty') ?? 0);
-  if (!itemId || !Number.isInteger(qty)) return;
-  const db = await getDb();
-  await updateCartItemQty(db, itemId, qty);
+  if (!itemId || !Number.isInteger(qty) || qty < 0 || qty > 100000) return;
+  // Scope to the caller's own cart (guest cookie or account) — IDOR guard.
+  const { db, cart } = await ensureCurrentCart();
+  await updateCartItemQty(db, cart.id, itemId, qty);
   revalidatePath('/cart');
 }
 
 export async function removeItemAction(formData: FormData) {
   const itemId = String(formData.get('itemId') ?? '');
   if (!itemId) return;
-  const db = await getDb();
-  await removeCartItem(db, itemId);
+  const { db, cart } = await ensureCurrentCart();
+  await removeCartItem(db, cart.id, itemId);
   revalidatePath('/cart');
 }

@@ -107,16 +107,23 @@ export async function upsertCartItem(
   return row.id;
 }
 
-export async function updateCartItemQty(db: Db, itemId: string, qty: number) {
+/**
+ * Cart-scoped mutations (security gate): an item may only be changed or
+ * removed through the cart that owns it — never by bare item id.
+ */
+export async function updateCartItemQty(db: Db, cartId: string, itemId: string, qty: number) {
   if (qty <= 0) {
-    await db.delete(cartItems).where(eq(cartItems.id, itemId));
+    await db.delete(cartItems).where(and(eq(cartItems.cartId, cartId), eq(cartItems.id, itemId)));
     return;
   }
-  await db.update(cartItems).set({ qty, updatedAt: new Date() }).where(eq(cartItems.id, itemId));
+  await db
+    .update(cartItems)
+    .set({ qty, updatedAt: new Date() })
+    .where(and(eq(cartItems.cartId, cartId), eq(cartItems.id, itemId)));
 }
 
-export async function removeCartItem(db: Db, itemId: string) {
-  await db.delete(cartItems).where(eq(cartItems.id, itemId));
+export async function removeCartItem(db: Db, cartId: string, itemId: string) {
+  await db.delete(cartItems).where(and(eq(cartItems.cartId, cartId), eq(cartItems.id, itemId)));
 }
 
 export type CartViewItem = {
