@@ -23,11 +23,37 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+async function getCartCount(): Promise<number> {
+  try {
+    const { getDb } = await import('@/db/client');
+    const { getOptionalCartId } = await import('./cart/actions');
+    const { countCartItems } = await import('@/modules/cart/service');
+    const db = await getDb();
+    const cartId = await getOptionalCartId();
+    return cartId ? await countCartItems(db, cartId) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function getIsLoggedIn(): Promise<boolean> {
+  try {
+    const { getDb } = await import('@/db/client');
+    const { getSessionCustomer } = await import('@/lib/auth');
+    const db = await getDb();
+    const session = await getSessionCustomer(db).catch(() => null);
+    return Boolean(session?.user);
+  } catch {
+    return false;
+  }
+}
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const [cartCount, isLoggedIn] = await Promise.all([getCartCount(), getIsLoggedIn()]);
   return (
     <html lang="fa" dir="rtl">
       <body className="flex min-h-screen flex-col bg-ivory font-fa text-charcoal">
-        <Header logo={<Logo className="h-11" />} />
+        <Header logo={<Logo className="h-11" />} cartCount={cartCount} isLoggedIn={isLoggedIn} />
         <main className="flex-1">{children}</main>
         <Footer />
       </body>

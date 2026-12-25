@@ -1,0 +1,151 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { pickTier, type PriceTierLike } from '@/lib/pricing-core';
+import { formatNumber, formatToman } from '@/lib/format';
+import { SELLING_UNIT_LABELS_FA, type SellingUnit } from '@/modules/catalog/types';
+
+type VariantOption = { id: string; nameFa: string; colorCode: string | null; skuSuffix: string };
+
+type PurchasePanelProps = {
+  productId: string;
+  slug: string;
+  units: SellingUnit[];
+  tiersByUnit: Partial<Record<SellingUnit, PriceTierLike[]>>;
+  moq: number;
+  variants: VariantOption[];
+  unavailable: boolean;
+  action: (formData: FormData) => void | Promise<void>;
+};
+
+/** Unit/quantity selector with live server-tier pricing (retail in Phase C/D). */
+export function PurchasePanel({
+  productId,
+  slug,
+  units,
+  tiersByUnit,
+  moq,
+  variants,
+  unavailable,
+  action,
+}: PurchasePanelProps) {
+  const defaultUnit = units.includes('meter') ? 'meter' : units[0];
+  const [unit, setUnit] = useState<SellingUnit>(defaultUnit);
+  const [qty, setQty] = useState<number>((defaultUnit === 'sample' ? 1 : moq) || 1);
+  const [variantId, setVariantId] = useState<string>(variants[0]?.id ?? '');
+
+  const tiers = useMemo(() => tiersByUnit[unit] ?? [], [tiersByUnit, unit]);
+  const tier = useMemo(() => pickTier(tiers, qty), [tiers, qty]);
+
+  return (
+    <form action={action} className="rounded-xl border border-hairline bg-white p-5">
+      <input type="hidden" name="productId" value={productId} />
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="unit" value={unit} />
+      <input type="hidden" name="variantId" value={variantId} />
+
+      {variants.length > 0 && (
+        <div className="mb-5">
+          <span className="mb-2 block text-sm font-bold text-charcoal">رنگ / مدل</span>
+          <div className="flex flex-wrap gap-2">
+            {variants.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setVariantId(v.id)}
+                aria-pressed={variantId === v.id}
+                className={
+                  'inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-bold transition-colors ' +
+                  (variantId === v.id
+                    ? 'border-gold bg-ivory text-cypress'
+                    : 'border-hairline bg-white text-charcoal hover:border-stone')
+                }
+              >
+                {v.colorCode && (
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-4 rounded-full border border-hairline"
+                    style={{ backgroundColor: v.colorCode }}
+                  />
+                )}
+                {v.nameFa}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mb-5">
+        <span className="mb-2 block text-sm font-bold text-charcoal">واحد فروش</span>
+        <div className="flex flex-wrap gap-2">
+          {units.map((u) => (
+            <button
+              key={u}
+              type="button"
+              onClick={() => {
+                setUnit(u);
+                setQty(u === 'sample' ? 1 : moq || 1);
+              }}
+              aria-pressed={unit === u}
+              className={
+                'rounded-lg border px-4 py-2.5 text-sm font-bold transition-colors ' +
+                (unit === u
+                  ? 'border-cypress bg-cypress text-ivory'
+                  : 'border-hairline bg-white text-charcoal hover:border-gold')
+              }
+            >
+              {SELLING_UNIT_LABELS_FA[u]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mb-5 flex items-end gap-4">
+        <div>
+          <label htmlFor="qty" className="mb-2 block text-sm font-bold text-charcoal">
+            تعداد ({SELLING_UNIT_LABELS_FA[unit]})
+          </label>
+          <input
+            id="qty"
+            name="qty"
+            type="number"
+            min={unit === 'sample' ? 1 : moq}
+            step={1}
+            value={qty}
+            onChange={(e) => setQty(Math.max(0, Number(e.target.value) || 0))}
+            className="h-12 w-32 rounded-lg border border-hairline bg-white px-3 text-center font-mono text-lg text-charcoal focus:border-gold focus:outline-none"
+          />
+        </div>
+        <p className="pb-1 text-sm text-stone">
+          حداقل سفارش: {formatNumber(moq)} {SELLING_UNIT_LABELS_FA[unit]}
+        </p>
+      </div>
+
+      <div className="mb-5 rounded-lg bg-ivory p-4">
+        {tier ? (
+          <p className="text-sm text-stone">
+            قیمت هر {SELLING_UNIT_LABELS_FA[unit]}:{' '}
+            <span className="text-base font-extrabold text-cypress">{formatToman(tier.priceToman)}</span>
+            <span className="mt-1 block">
+              جمع: <span className="font-extrabold text-charcoal">{formatToman(tier.priceToman * qty)}</span>
+            </span>
+          </p>
+        ) : (
+          <p className="text-sm font-bold text-warning">
+            برای این تعداد، قیمت ثبت نشده است — حداقل سفارش عمده/پلکانی را بررسی کنید.
+          </p>
+        )}
+      </div>
+
+      <Button type="submit" size="lg" className="w-full" disabled={unavailable || !tier}>
+        {unavailable ? 'ناموجود — امکان سفارش نیست' : 'افزودن به سبد خرید'}
+      </Button>
+      {unavailable && (
+        <p className="mt-3 text-center text-xs text-stone">
+          موجودی قطعی ثبت نشده است؛ پس از شارژ موجودی دوباره تلاش کنید.
+        </p>
+      )}
+    </form>
+  );
+}

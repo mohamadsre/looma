@@ -1,0 +1,37 @@
+import type { Metadata } from 'next';
+import { getDb } from '@/db/client';
+import { ShopSection } from '@/components/catalog/shop-section';
+import { getFacetValues, listProducts } from '@/modules/catalog/service';
+import { parseShopParams } from './params';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'فروشگاه پارچه',
+  description: 'خرید پارچه متری، طاقه‌ای و نمونه از لوما — با مشخصات فنی شفاف و وضعیت موجودی روشن.',
+};
+
+export default async function ShopPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const raw = await searchParams;
+  const { filters, params } = parseShopParams(raw);
+  const db = await getDb();
+  const [result, facets] = await Promise.all([listProducts(db, filters), getFacetValues(db)]);
+
+  return (
+    <ShopSection
+      title="فروشگاه پارچه"
+      subtitle="فیلترها فقط ویژگی‌های واقعی کالا را نشان می‌دهند. وضعیت موجودی هر کالا از موجودی تأییدشده انبار یا مسیر تأیید تأمین‌کننده مشتق می‌شود."
+      items={result.items}
+      total={result.total}
+      page={result.page}
+      pageSize={result.pageSize}
+      action="/shop"
+      params={params}
+      facets={facets}
+    />
+  );
+}

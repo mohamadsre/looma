@@ -97,7 +97,7 @@ export function Footer() {
           <span>© {yearFa} لوما — تمامی حقوق محفوظ است.</span>
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="inline-block h-px w-8 bg-gold" />
-            نسخه نمایشی — فاز B
+            نسخه نمایشی — فازهای C تا E
           </span>
         </Container>
       </div>

@@ -1,22 +1,29 @@
+import Link from 'next/link';
+import { and, desc, eq } from 'drizzle-orm';
+import { getDb } from '@/db/client';
+import { articles } from '@/db/schema';
 import { Logo } from '@/components/brand/logo';
+import { ProductCard } from '@/components/catalog/product-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Container } from '@/components/ui/container';
 import { Eyebrow, Heading, Text } from '@/components/ui/typography';
+import { ArrowLeftIcon, RollIcon, SampleIcon, ShieldIcon } from '@/components/ui/icons';
+import { NewsletterForm } from '@/components/marketing/newsletter-form';
 import {
-  ArrowLeftIcon,
-  RollIcon,
-  SampleIcon,
-  ShieldIcon,
-} from '@/components/ui/icons';
-import { DEMO_BADGE_LABEL, SITE } from '@/lib/site';
+  getCategories,
+  getFeaturedProducts,
+  getLatestProducts,
+  groupCategories,
+} from '@/modules/catalog/service';
+import { SITE } from '@/lib/site';
+
+export const dynamic = 'force-dynamic';
 
 /**
- * Phase B foundation preview.
- * This page proves the design-system integration (tokens, typography, RTL
- * shell, primitives). It intentionally contains NO product data: category
- * teasers are graphical only and everything is labelled as demonstration
- * content until the real catalog lands in Phase C.
+ * Storefront homepage (Phase C). Sections render live catalog data.
+ * DEMO products are labelled; no reviews/prices/stock are fabricated —
+ * the reviews section intentionally does not exist until real reviews do.
  */
 
 const TRUST_ITEMS = [
@@ -37,28 +44,10 @@ const TRUST_ITEMS = [
   },
 ] as const;
 
-const COLLECTION_TEASERS = [
-  {
-    title: 'پارچه مبلی',
-    text: 'دسته‌بندی نمایشی برای فاز C',
-    image: '/brand/pattern/LOOMA_Pattern_Weave_Full_v1.0.svg',
-  },
-  {
-    title: 'پارچه پوشاک',
-    text: 'دسته‌بندی نمایشی برای فاز C',
-    image: '/brand/pattern/LOOMA_Pattern_Weave_Tile_v1.0.svg',
-  },
-  {
-    title: 'پرده و دکوراسیون',
-    text: 'دسته‌بندی نمایشی برای فاز C',
-    image: '/brand/pattern/LOOMA_Pattern_Weave_GoldOnCypress_v1.0.svg',
-  },
-] as const;
-
-const WHOLESALE_POINTS = [
-  'قیمت پلکانی بر اساس متراژ و طاقه',
-  'پیش‌فاکتور رسمی و قابل استعلام',
-  'تأیید موجودی و قیمت نهایی پیش از ثبت قطعی',
+const PATTERN_IMAGES = [
+  '/brand/pattern/LOOMA_Pattern_Weave_Full_v1.0.svg',
+  '/brand/pattern/LOOMA_Pattern_Weave_Tile_v1.0.svg',
+  '/brand/pattern/LOOMA_Pattern_Weave_GoldOnCypress_v1.0.svg',
 ] as const;
 
 const SUBBRANDS = [
@@ -68,16 +57,23 @@ const SUBBRANDS = [
   { en: 'LOOMA Trade', fa: 'تجارت' },
 ] as const;
 
-const COLOR_SWATCHES = [
-  { nameFa: 'سبز سایپرس', nameEn: 'Cypress Green', hex: '#143632', swatch: 'bg-cypress' },
-  { nameFa: 'عاج گرم', nameEn: 'Warm Ivory', hex: '#F4EFE6', swatch: 'border border-hairline bg-ivory' },
-  { nameFa: 'طلایی مات', nameEn: 'Matte Gold', hex: '#C49B4B', swatch: 'bg-gold' },
-  { nameFa: 'زغال عمیق', nameEn: 'Deep Charcoal', hex: '#1A1D1C', swatch: 'bg-charcoal' },
-  { nameFa: 'خاکستری سنگی', nameEn: 'Stone Gray', hex: '#626563', swatch: 'bg-stone' },
-  { nameFa: 'خط مویی', nameEn: 'Hairline', hex: '#DDD6C8', swatch: 'bg-hairline' },
-] as const;
+export default async function HomePage() {
+  const db = await getDb();
+  const [allCategories, featured, latest, latestArticles] = await Promise.all([
+    getCategories(db),
+    getFeaturedProducts(db, 4),
+    getLatestProducts(db, 4),
+    db
+      .select()
+      .from(articles)
+      .where(and(eq(articles.status, 'published')))
+      .orderBy(desc(articles.publishedAt))
+      .limit(2),
+  ]);
+  const byParent = groupCategories(allCategories);
+  const rootCategories = byParent.get(null) ?? [];
+  const categoriesWithChildren = rootCategories.slice(0, 3);
 
-export default function HomePage() {
   return (
     <>
       {/* Hero */}
@@ -92,7 +88,6 @@ export default function HomePage() {
         <Container className="relative grid items-center gap-12 py-20 lg:grid-cols-2 lg:py-28">
           <div>
             <div className="flex flex-wrap items-center gap-3">
-              <Badge tone="onDark">نسخه نمایشی — فاز B</Badge>
               <span className="font-latin text-sm tracking-[0.2em] text-ivory/70" dir="ltr">
                 {SITE.descriptor}
               </span>
@@ -105,8 +100,8 @@ export default function HomePage() {
               با مشخصات فنی شفاف، وضعیت موجودی روشن و امکان سفارش نمونه.
             </Text>
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <Button href="#collections" variant="gold" size="lg">
-                مشاهده کلکسیون‌ها
+              <Button href="/shop" variant="gold" size="lg">
+                مشاهده محصولات
                 <ArrowLeftIcon className="h-5 w-5" />
               </Button>
               <Button href="#wholesale" size="lg" variant="outlineLight">
@@ -138,7 +133,7 @@ export default function HomePage() {
         </Container>
       </section>
 
-      {/* Collections teaser (graphical only — no product data yet) */}
+      {/* Featured collections (live categories) */}
       <section id="collections" className="scroll-mt-32 py-16 lg:py-20">
         <Container>
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -146,46 +141,64 @@ export default function HomePage() {
               <Eyebrow>فروشگاه</Eyebrow>
               <Heading className="mt-3">کلکسیون‌های پارچه</Heading>
             </div>
-            <Badge tone="demo">{DEMO_BADGE_LABEL} — کاتالوگ واقعی در فاز C</Badge>
+            <Button href="/shop" variant="outline">
+              همه محصولات
+              <ArrowLeftIcon className="h-4 w-4" />
+            </Button>
           </div>
 
           <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {COLLECTION_TEASERS.map((teaser) => (
-              <article
-                key={teaser.title}
-                className="overflow-hidden rounded-xl border border-hairline bg-white"
+            {categoriesWithChildren.map((cat, i) => (
+              <Link
+                key={cat.id}
+                href={`/shop/${cat.slug}`}
+                className="group overflow-hidden rounded-xl border border-hairline bg-white"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={teaser.image}
+                  src={PATTERN_IMAGES[i % PATTERN_IMAGES.length]}
                   alt=""
                   aria-hidden="true"
-                  className="h-40 w-full object-cover"
+                  loading="lazy"
+                  className="h-40 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                 />
-                <div className="p-6">
-                  <Heading as="h3">{teaser.title}</Heading>
-                  <Text tone="muted" className="mt-2 text-sm leading-7">
-                    {teaser.text}
-                  </Text>
-                  <span
-                    aria-disabled="true"
-                    title="دسته‌بندی واقعی در فاز C فعال می‌شود"
-                    className="mt-5 inline-flex h-9 cursor-not-allowed items-center rounded-lg border border-hairline px-4 text-sm font-bold text-stone opacity-70"
-                  >
-                    مشاهده دسته — به‌زودی
+                <span className="block p-6">
+                  <Heading as="h3">{cat.nameFa}</Heading>
+                  {(byParent.get(cat.id) ?? []).length > 0 && (
+                    <span className="mt-2 block text-sm leading-7 text-stone">
+                      {(byParent.get(cat.id) ?? []).map((c) => c.nameFa).join(' · ')}
+                    </span>
+                  )}
+                  <span className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-cypress">
+                    مشاهده دسته
+                    <ArrowLeftIcon className="h-4 w-4" />
                   </span>
-                </div>
-              </article>
+                </span>
+              </Link>
             ))}
           </div>
-
-          <Text tone="muted" className="mt-6 text-sm">
-            تصاویر بالا الگوی گرافیکی برند (تار و پود) هستند و عکس محصول
-            محسوب نمی‌شوند. هیچ داده محصول، موجودی یا قیمتی در این نسخه
-            نمایش داده نشده است.
-          </Text>
         </Container>
       </section>
+
+      {/* Featured products */}
+      {featured.length > 0 && (
+        <section className="border-y border-hairline bg-ivory py-16 lg:py-20">
+          <Container>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <Eyebrow>منتخب لوما</Eyebrow>
+                <Heading className="mt-3">پارچه‌های ویژه</Heading>
+              </div>
+              {featured.some((p) => p.isDemo) && <Badge tone="demo">شامل کالای نمایشی</Badge>}
+            </div>
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {featured.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
 
       {/* Wholesale teaser */}
       <section id="wholesale" className="scroll-mt-32 bg-cypress py-16 text-ivory lg:py-20">
@@ -200,7 +213,7 @@ export default function HomePage() {
               همه با تأیید موجودی و قیمت نهایی پیش از قطعی‌شدن سفارش.
             </Text>
             <ul className="mt-7 space-y-3">
-              {WHOLESALE_POINTS.map((point) => (
+              {['قیمت پلکانی بر اساس متراژ و طاقه', 'پیش‌فاکتور رسمی و قابل استعلام', 'تأیید موجودی و قیمت نهایی پیش از ثبت قطعی'].map((point) => (
                 <li key={point} className="flex items-center gap-3 text-[15px]">
                   <span aria-hidden="true" className="h-2 w-2 shrink-0 rotate-45 bg-gold" />
                   {point}
@@ -214,7 +227,6 @@ export default function HomePage() {
               <span className="text-sm text-ivory/60">فعال‌سازی فرم در فاز F</span>
             </div>
           </div>
-
           <div className="overflow-hidden rounded-2xl border border-ivory/15">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -235,44 +247,57 @@ export default function HomePage() {
             <Heading className="mt-3">نمونه پارچه، قبل از انتخاب نهایی</Heading>
             <Text tone="muted" className="mt-5 max-w-xl leading-9">
               چند نمونه از پارچه‌های موردنظر را سفارش دهید، بافت و رنگ واقعی
-              را از نزدیک ببینید و بعد با اطمینان خرید عمده کنید. سبد نمونه
-              و ارسال آن در فاز E فعال می‌شود.
+              را از نزدیک ببینید و بعد با اطمینان خرید عمده کنید.
             </Text>
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Button href="#collections">
-                انتخاب نمونه از کلکسیون
+            <div className="mt-8">
+              <Button href="/shop?sample=1">
+                مشاهده کالاهای نمونه‌دار
                 <ArrowLeftIcon className="h-5 w-5" />
               </Button>
-              <Badge tone="demo">نمایشی — در فاز E</Badge>
             </div>
           </div>
           <div className="order-1 grid grid-cols-2 gap-4 lg:order-2">
-            {COLLECTION_TEASERS.slice(0, 2).map((teaser) => (
-              <div
-                key={teaser.title}
-                className="overflow-hidden rounded-xl border border-hairline bg-white"
-              >
+            {PATTERN_IMAGES.slice(0, 2).map((src, i) => (
+              <div key={src} className="overflow-hidden rounded-xl border border-hairline bg-white">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={teaser.image}
-                  alt=""
-                  aria-hidden="true"
-                  className="h-44 w-full object-cover sm:h-52"
-                />
-                <p className="p-4 text-sm font-bold text-charcoal">{teaser.title}</p>
+                <img src={src} alt="" aria-hidden="true" loading="lazy" className="h-44 w-full object-cover sm:h-52" />
+                <p className="p-4 text-sm font-bold text-charcoal">
+                  {i === 0 ? 'بافت ساده' : 'بافت برجسته'}
+                </p>
               </div>
             ))}
           </div>
         </Container>
       </section>
 
+      {/* Latest products */}
+      {latest.length > 0 && (
+        <section className="border-y border-hairline bg-white py-16 lg:py-20">
+          <Container>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <Eyebrow>تازه‌ها</Eyebrow>
+                <Heading className="mt-3">جدیدترین پارچه‌ها</Heading>
+              </div>
+              <Button href="/shop" variant="outline">
+                همه محصولات
+                <ArrowLeftIcon className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {latest.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
       {/* Brand story */}
-      <section id="story" className="scroll-mt-32 border-y border-hairline bg-white py-16 lg:py-20">
+      <section id="story" className="scroll-mt-32 py-16 lg:py-20">
         <Container className="text-center">
           <Logo className="h-16" />
-          <Heading className="mx-auto mt-8 max-w-2xl">
-            یک برند مادر، چهار مسیر تخصصی
-          </Heading>
+          <Heading className="mx-auto mt-8 max-w-2xl">یک برند مادر، چهار مسیر تخصصی</Heading>
           <Text tone="muted" className="mx-auto mt-5 max-w-2xl leading-9">
             لوما با معماری یکپارچه برند، نیاز پارچه را از مصرف‌کننده نهایی تا
             تولیدکننده و تاجر پوشش می‌دهد؛ با یک زبان بصری و استاندارد واحد.
@@ -281,7 +306,7 @@ export default function HomePage() {
             {SUBBRANDS.map((brand) => (
               <span
                 key={brand.en}
-                className="inline-flex items-center gap-2 rounded-full border border-hairline bg-ivory px-4 py-2 text-sm font-bold text-cypress"
+                className="inline-flex items-center gap-2 rounded-full border border-hairline bg-white px-4 py-2 text-sm font-bold text-cypress"
               >
                 <span className="font-latin" dir="ltr">
                   {brand.en}
@@ -294,72 +319,42 @@ export default function HomePage() {
         </Container>
       </section>
 
-      {/* Design system proof */}
-      <section className="py-16 lg:py-20">
-        <Container>
-          <Eyebrow>فاز B — سیستم طراحی</Eyebrow>
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-            <Heading>توکن‌ها، تایپوگرافی و اجزای پایه</Heading>
-            <Badge tone="demo">مطابق راهنمای برند v1.0</Badge>
-          </div>
-
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {COLOR_SWATCHES.map((swatch) => (
-              <div
-                key={swatch.hex}
-                className="overflow-hidden rounded-xl border border-hairline bg-white"
-              >
-                <div className={`h-16 ${swatch.swatch}`} />
-                <div className="flex items-center justify-between gap-3 p-4">
-                  <span>
-                    <span className="block font-extrabold text-charcoal">{swatch.nameFa}</span>
-                    <span className="block font-latin text-sm text-stone" dir="ltr">
-                      {swatch.nameEn}
-                    </span>
+      {/* Education */}
+      {latestArticles.length > 0 && (
+        <section className="border-t border-hairline bg-ivory py-16">
+          <Container>
+            <Eyebrow>مجله لوما</Eyebrow>
+            <Heading className="mt-3">آموزش و راهنمای خرید</Heading>
+            <div className="mt-8 grid gap-5 md:grid-cols-2">
+              {latestArticles.map((a) => (
+                <Link
+                  key={a.id}
+                  href={`/blog/${a.slug}`}
+                  className="rounded-xl border border-hairline bg-white p-6 transition-shadow hover:shadow-md"
+                >
+                  <span className="flex items-center gap-2">
+                    <Heading as="h3">{a.titleFa}</Heading>
+                    {a.isDemo && <Badge tone="demo">نمایشی</Badge>}
                   </span>
-                  <span className="font-mono ltr-id text-sm text-stone">{swatch.hex}</span>
-                </div>
-              </div>
-            ))}
-          </div>
+                  {a.excerptFa && (
+                    <p className="mt-3 leading-8 text-stone">{a.excerptFa}</p>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
 
-          <div className="mt-6 grid gap-6 rounded-xl border border-hairline bg-white p-6 sm:p-8 lg:grid-cols-3">
-            <div>
-              <p className="text-sm font-bold text-stone">فارسی — وزیرمتن</p>
-              <p className="mt-3 text-3xl font-black text-cypress">لوما</p>
-              <p className="mt-2 leading-8 text-charcoal">
-                پیش از دوخت، دقیق انتخاب کن؛ نمونه‌ای از متن بدنه فارسی.
-              </p>
-            </div>
-            <div>
-              <p className="text-sm font-bold text-stone">لاتین — Plus Jakarta Sans</p>
-              <p className="mt-3 font-latin text-2xl font-extrabold tracking-wide text-cypress" dir="ltr">
-                LOOMA TEXTILES
-              </p>
-              <p className="mt-2 font-latin leading-7 text-charcoal" dir="ltr">
-                Standardized Textile Supply
-              </p>
-            </div>
-            <div>
-              <p className="text-sm font-bold text-stone">فنی — IBM Plex Mono</p>
-              <p className="mt-3 font-mono text-xl text-charcoal">
-                SKU&nbsp;<span className="ltr-id">LM-FB-2418</span>
-              </p>
-              <p className="mt-2 leading-8 text-charcoal">
-                شناسه‌های لاتین و فنی همیشه چپ‌به‌راست و جداشده نمایش داده می‌شوند.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-hairline bg-white p-6 sm:p-8">
-            <Button variant="primary">دکمه اصلی</Button>
-            <Button variant="gold">دکمه طلایی</Button>
-            <Button variant="outline">دکمه خطی</Button>
-            <Button variant="ghost">دکمه شفاف</Button>
-            <span aria-hidden="true" className="mx-2 hidden h-8 w-px bg-hairline sm:block" />
-            <Button size="sm" variant="outline">کوچک</Button>
-            <Button size="lg" variant="outline">بزرگ</Button>
-          </div>
+      {/* Newsletter */}
+      <section className="border-t border-hairline bg-white py-16">
+        <Container className="text-center">
+          <Eyebrow>خبرنامه لوما</Eyebrow>
+          <Heading className="mt-3">از پارچه‌های جدید باخبر شوید</Heading>
+          <Text tone="muted" className="mx-auto mt-4 max-w-xl">
+            ایمیل خود را وارد کنید تا از کلکسیون‌های جدید و شرایط فروش عمده مطلع شوید.
+          </Text>
+          <NewsletterForm />
         </Container>
       </section>
     </>

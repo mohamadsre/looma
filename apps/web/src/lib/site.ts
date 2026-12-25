@@ -23,9 +23,9 @@ export type NavLink = {
  */
 export const NAV_LINKS: NavLink[] = [
   { label: 'خانه', href: '/' },
-  { label: 'کلکسیون‌ها', href: '/#collections' },
+  { label: 'فروشگاه', href: '/shop' },
   { label: 'خرید عمده', href: '/#wholesale' },
-  { label: 'نمونه پارچه', href: '/#samples' },
+  { label: 'نمونه پارچه', href: '/shop?sample=1' },
   { label: 'درباره لوما', href: '/#story' },
 ];
 
