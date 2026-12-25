@@ -35,6 +35,8 @@ const registerSchema = z
     phone: phoneSchema,
     password: z.string().min(8, 'گذرواژه حداقل ۸ کاراکتر باشد'),
     confirm: z.string(),
+    city: z.string().trim().min(2, 'شهر را وارد کنید'),
+    customerType: z.enum(['retail', 'professional', 'wholesale', 'manufacturer', 'organization']),
   })
   .refine((d) => d.password === d.confirm, { message: 'تکرار گذرواژه مطابقت ندارد', path: ['confirm'] });
 
@@ -61,6 +63,8 @@ export async function registerAction(
     phone: formData.get('phone'),
     password: formData.get('password'),
     confirm: formData.get('confirm'),
+    city: formData.get('city'),
+    customerType: formData.get('customerType'),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? 'داده نامعتبر است.' };
@@ -74,8 +78,12 @@ export async function registerAction(
     .insert(users)
     .values({ phone: parsed.data.phone, name: parsed.data.name, passwordHash, role: 'customer' })
     .returning();
-  await createCustomerProfile(db, user.id);
+  const customer = await createCustomerProfile(db, user.id, {
+    type: parsed.data.customerType,
+    city: parsed.data.city,
+  });
   await createSession(db, user.id);
+  await attachCurrentGuestCart(user.id, customer.id);
   redirect(next);
 }
 

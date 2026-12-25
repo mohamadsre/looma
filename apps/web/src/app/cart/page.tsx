@@ -9,6 +9,7 @@ import { Heading, Text } from '@/components/ui/typography';
 import { formatToman } from '@/lib/format';
 import { getSessionCustomer } from '@/lib/auth';
 import { getCartView } from '@/modules/cart/service';
+import { audienceForCustomer } from '@/modules/customers/service';
 import { SELLING_UNIT_LABELS_FA, type SellingUnit } from '@/modules/catalog/types';
 
 export const dynamic = 'force-dynamic';
@@ -19,11 +20,11 @@ export default async function CartPage() {
   const db = await getDb();
   const cartId = await getOptionalCartId();
 
-  let audience: 'retail' | 'wholesale' = 'retail';
+  let audience: 'retail' | 'professional' | 'wholesale' = 'retail';
   let customerId: string | null = null;
   const session = await getSessionCustomer(db).catch(() => null);
-  if (session?.customer?.type === 'wholesale' && session.customer.wholesaleStatus === 'approved') {
-    audience = 'wholesale';
+  if (session?.customer) {
+    audience = audienceForCustomer(session.customer);
     customerId = session.customer.id;
   }
 
@@ -32,9 +33,11 @@ export default async function CartPage() {
   return (
     <Container className="py-10 lg:py-14">
       <Heading as="h1">سبد خرید</Heading>
-      {audience === 'wholesale' && (
+      {audience !== 'retail' && (
         <p className="mt-3">
-          <Badge tone="demo">قیمت‌های عمده (حساب تجاری تأییدشده)</Badge>
+          <Badge tone="demo">
+            {audience === 'wholesale' ? 'قیمت‌های عمده (حساب تجاری تأییدشده)' : 'قیمت‌های حرفه‌ای (خیاط/مزون)'}
+          </Badge>
         </p>
       )}
 

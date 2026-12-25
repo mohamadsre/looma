@@ -34,6 +34,24 @@ export default function RegisterPage() {
             <input id="phone" name="phone" type="tel" inputMode="tel" required placeholder="۰۹۱۲…" className={inputClass} />
           </div>
           <div>
+            <label htmlFor="city" className="mb-2 block text-sm font-bold text-charcoal">
+              شهر
+            </label>
+            <input id="city" name="city" required className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="customerType" className="mb-2 block text-sm font-bold text-charcoal">
+              نوع مشتری
+            </label>
+            <select id="customerType" name="customerType" required defaultValue="retail" className={inputClass}>
+              <option value="retail">مشتری عادی</option>
+              <option value="professional">خیاط / مزون</option>
+              <option value="wholesale">فروشگاه / عمده‌فروش</option>
+              <option value="manufacturer">تولیدکننده</option>
+              <option value="organization">سازمان / شرکت</option>
+            </select>
+          </div>
+          <div>
             <label htmlFor="password" className="mb-2 block text-sm font-bold text-charcoal">
               گذرواژه
             </label>

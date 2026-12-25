@@ -6,14 +6,16 @@ import { logoutAction } from '@/app/auth/actions';
 import { Badge } from '@/components/ui/badge';
 import { Container } from '@/components/ui/container';
 import { getSessionCustomer } from '@/lib/auth';
-import { cn } from '@/lib/cn';
+import { CUSTOMER_TYPE_LABELS_FA, type CustomerType } from '@/modules/customers/types';
 
 export const dynamic = 'force-dynamic';
 
-const LINKS = [
-  { href: '/account', label: 'نمایه' },
+const BASE_LINKS = [
+  { href: '/account', label: 'داشبورد' },
   { href: '/account/addresses', label: 'آدرس‌ها' },
   { href: '/account/orders', label: 'سفارش‌ها' },
+  { href: '/account/invoices', label: 'فاکتورها' },
+  { href: '/account/favorites', label: 'علاقه‌مندی‌ها' },
 ] as const;
 
 export default async function AccountLayout({ children }: { children: ReactNode }) {
@@ -22,6 +24,11 @@ export default async function AccountLayout({ children }: { children: ReactNode 
   if (!session?.user || !session.customer) redirect('/login?next=/account');
   const { user, customer } = session;
 
+  const showBusiness = customer.type !== 'retail' || customer.wholesaleStatus !== 'none';
+  const links = showBusiness
+    ? [...BASE_LINKS, { href: '/account/business', label: 'پروفایل کسب‌وکار' }]
+    : [...BASE_LINKS];
+
   return (
     <Container className="py-10 lg:py-14">
       <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
@@ -29,26 +36,19 @@ export default async function AccountLayout({ children }: { children: ReactNode 
           <p className="font-extrabold text-charcoal">{user.name}</p>
           <p className="mt-1 font-mono text-sm text-stone ltr-id">{user.phone}</p>
           <p className="mt-3 flex flex-wrap gap-1.5">
-            {customer.type === 'wholesale' ? (
-              <Badge tone={customer.wholesaleStatus === 'approved' ? 'success' : 'demo'}>
-                {customer.wholesaleStatus === 'approved'
-                  ? 'حساب عمده تأییدشده'
-                  : customer.wholesaleStatus === 'pending'
-                    ? 'درخواست عمده در انتظار بررسی'
-                    : 'عمده'}
-              </Badge>
-            ) : (
-              <Badge tone="neutral">مشتری خرده‌فروشی</Badge>
-            )}
+            <Badge tone="neutral">{CUSTOMER_TYPE_LABELS_FA[customer.type as CustomerType] ?? customer.type}</Badge>
+            {customer.wholesaleStatus === 'approved' && <Badge tone="success">عمده تأییدشده</Badge>}
+            {customer.wholesaleStatus === 'pending' && <Badge tone="demo">در انتظار بررسی عمده</Badge>}
+            {customer.wholesaleStatus === 'needs_info' && <Badge tone="demo">نیازمند تکمیل اطلاعات</Badge>}
+            {customer.wholesaleStatus === 'rejected' && <Badge tone="neutral">درخواست عمده رد شده</Badge>}
           </p>
+          {customer.businessName && <p className="mt-2 text-sm font-bold text-charcoal">{customer.businessName}</p>}
           <nav aria-label="حساب کاربری" className="mt-5 space-y-1">
-            {LINKS.map((link) => (
+            {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className={cn(
-                  'block rounded-lg px-3 py-2.5 text-sm font-bold text-charcoal transition-colors hover:bg-ivory hover:text-cypress',
-                )}
+                className="block rounded-lg px-3 py-2.5 text-sm font-bold text-charcoal transition-colors hover:bg-ivory hover:text-cypress"
               >
                 {link.label}
               </Link>

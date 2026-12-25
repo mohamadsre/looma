@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Heading, Text } from '@/components/ui/typography';
 import { formatDateFa } from '@/lib/format';
 import { getSessionCustomer } from '@/lib/auth';
+import { CUSTOMER_TYPE_LABELS_FA, type CustomerType } from '@/modules/customers/types';
 import { listCustomerOrders } from '@/modules/orders/service';
 import { ORDER_STATUS_LABELS_FA } from '@/modules/orders/types';
 
@@ -33,13 +34,12 @@ export default async function AccountPage() {
           <div>
             <dt className="text-sm font-bold text-stone">نوع حساب</dt>
             <dd className="mt-1">
-              {customer.type === 'wholesale' ? (
-                <Badge tone={customer.wholesaleStatus === 'approved' ? 'success' : 'demo'}>
-                  عمده — {customer.wholesaleStatus === 'approved' ? 'تأییدشده' : customer.wholesaleStatus === 'pending' ? 'در انتظار بررسی' : 'تکمیل نشده'}
-                </Badge>
-              ) : (
-                <Badge tone="neutral">خرده‌فروشی</Badge>
-              )}
+              <Badge tone={customer.wholesaleStatus === 'approved' ? 'success' : customer.wholesaleStatus === 'pending' || customer.wholesaleStatus === 'needs_info' ? 'demo' : 'neutral'}>
+                {CUSTOMER_TYPE_LABELS_FA[customer.type as CustomerType] ?? customer.type}
+                {customer.wholesaleStatus === 'approved' && ' — عمده تأییدشده'}
+                {customer.wholesaleStatus === 'pending' && ' — در انتظار بررسی'}
+                {customer.wholesaleStatus === 'needs_info' && ' — نیازمند تکمیل اطلاعات'}
+              </Badge>
             </dd>
           </div>
           <div>

@@ -29,6 +29,7 @@ import {
   supplierOffers,
   suppliers,
   users,
+  wishlistItems,
 } from '../src/db/schema';
 import { hashPassword } from '../src/lib/password';
 
@@ -48,13 +49,17 @@ const DEMO_CUSTOMER_USER = uid(3);
 const DEMO_WHOLESALE_USER = uid(4);
 const DEMO_CUSTOMER = uid(101);
 const DEMO_WHOLESALE_CUSTOMER = uid(102);
+const DEMO_PROFESSIONAL_USER = uid(5);
+const DEMO_WHOLESALE_APPROVED_USER = uid(6);
+const DEMO_PROFESSIONAL_CUSTOMER = uid(103);
+const DEMO_WHOLESALE_APPROVED_CUSTOMER = uid(104);
 const SUP1 = uid(201);
 const SUP2 = uid(202);
 
 async function wipe(db: Db) {
   const tables = [
     auditLogs, customerFollowups, payments, orderItems, orders, cartItems, carts,
-    quotationItems, quotations, inventoryMovements, inventory, lots, supplierOffers,
+    wishlistItems, quotationItems, quotations, inventoryMovements, inventory, lots, supplierOffers,
     customerPrices, priceTiers, productMedia, productVariants, products, categories,
     articles, newsletterSubscriptions, expenses, discounts, addresses, sessions,
     customers, suppliers, users,
@@ -76,6 +81,8 @@ export async function seed(db: Db) {
     { id: SALES, phone: '09120000002', email: 'sales@looma.local', name: 'نماینده فروش (دمو)', passwordHash: await hashPassword('sales123'), role: 'sales' },
     { id: DEMO_CUSTOMER_USER, phone: '09120000003', email: 'customer@looma.local', name: 'مشتری نمونه (دمو)', passwordHash: await hashPassword('demo1234'), role: 'customer' },
     { id: DEMO_WHOLESALE_USER, phone: '09120000004', email: 'wholesale@looma.local', name: 'خریدار عمده نمونه (دمو)', passwordHash: await hashPassword('demo1234'), role: 'wholesale' },
+    { id: DEMO_PROFESSIONAL_USER, phone: '09120000005', email: 'pro@looma.local', name: 'خیاط نمونه (دمو)', passwordHash: await hashPassword('demo1234'), role: 'customer' },
+    { id: DEMO_WHOLESALE_APPROVED_USER, phone: '09120000006', email: 'wholesale-approved@looma.local', name: 'فروشگاه عمده نمونه (دمو)', passwordHash: await hashPassword('demo1234'), role: 'wholesale' },
   ]);
 
   await db.insert(customers).values([
@@ -84,6 +91,16 @@ export async function seed(db: Db) {
       id: DEMO_WHOLESALE_CUSTOMER, userId: DEMO_WHOLESALE_USER, type: 'wholesale',
       wholesaleStatus: 'pending', businessName: 'تولیدی پوشاک نمونه (دمو)', nationalId: '14000000000',
       activityType: 'پوشاک', city: 'اصفهان', salesRepId: SALES,
+    },
+    {
+      id: DEMO_PROFESSIONAL_CUSTOMER, userId: DEMO_PROFESSIONAL_USER, type: 'professional',
+      businessName: 'مزون نمونه (دمو)', contactPerson: 'مسئول نمونه', activityType: 'مزون', city: 'تهران',
+      productInterests: 'پارچه مبلی و پوشاک (نمایشی)',
+    },
+    {
+      id: DEMO_WHOLESALE_APPROVED_CUSTOMER, userId: DEMO_WHOLESALE_APPROVED_USER, type: 'wholesale',
+      wholesaleStatus: 'approved', businessName: 'فروشگاه پارچه نمونه (دمو)', contactPerson: 'مدیر خرید نمونه',
+      activityType: 'فروش پارچه', city: 'مشهد', salesRepId: SALES,
     },
   ]);
 
@@ -202,6 +219,15 @@ export async function seed(db: Db) {
   addTiers(uid(406), [['retail', 'meter', 1, 540000], ['retail', 'roll', 1, 23760000], ['wholesale', 'roll', 1, 22100000]]);
   addTiers(uid(407), [['retail', 'piece', 1, 890000], ['retail', 'roll', 1, 8900000], ['wholesale', 'roll', 1, 8100000], ['wholesale', 'piece', 20, 790000]]);
   addTiers(uid(408), [['retail', 'meter', 1, 1250000], ['retail', 'sample', 1, 120000], ['wholesale', 'meter', 50, 1080000]]);
+  // Professional (خیاط/مزون) audiences — DEMO prices, between retail and wholesale
+  addTiers(uid(401), [['professional', 'meter', 1, 430000], ['professional', 'roll', 1, 19000000]]);
+  addTiers(uid(402), [['professional', 'meter', 1, 590000], ['professional', 'roll', 1, 26200000]]);
+  addTiers(uid(403), [['professional', 'meter', 1, 360000], ['professional', 'roll', 1, 20800000]]);
+  addTiers(uid(404), [['professional', 'meter', 1, 248000], ['professional', 'roll', 1, 13900000]]);
+  addTiers(uid(405), [['professional', 'meter', 1, 138000]]);
+  addTiers(uid(406), [['professional', 'meter', 1, 515000], ['professional', 'roll', 1, 22700000]]);
+  addTiers(uid(407), [['professional', 'piece', 1, 845000], ['professional', 'roll', 1, 8450000]]);
+  addTiers(uid(408), [['professional', 'meter', 1, 1180000]]);
   await db.insert(priceTiers).values(tiers);
 
   // Supplier offers (reported availability — never on-hand)

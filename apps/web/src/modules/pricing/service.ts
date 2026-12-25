@@ -3,7 +3,7 @@ import type { Db } from '@/db/client';
 import { customerPrices, priceTiers } from '@/db/schema';
 import type { SellingUnit } from '@/modules/catalog/types';
 
-export type Audience = 'retail' | 'wholesale';
+export type Audience = 'retail' | 'professional' | 'wholesale';
 
 import { pickTier } from '@/lib/pricing-core';
 

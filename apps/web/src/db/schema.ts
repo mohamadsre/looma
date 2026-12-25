@@ -48,17 +48,39 @@ export const sessions = pgTable('sessions', {
 export const customers = pgTable('customers', {
   id: id(),
   userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
-  type: text('type').notNull().default('retail'), // retail|wholesale
-  wholesaleStatus: text('wholesale_status').notNull().default('none'), // none|pending|approved|rejected
+  // retail|professional|wholesale|manufacturer|organization
+  type: text('type').notNull().default('retail'),
+  // none|pending|approved|rejected|needs_info
+  wholesaleStatus: text('wholesale_status').notNull().default('none'),
   businessName: text('business_name'),
+  contactPerson: text('contact_person'), // مسئول خرید / تماس کسب‌وکار
   nationalId: text('national_id'),
   activityType: text('activity_type'),
   city: text('city'),
+  productInterests: text('product_interests'), // زمینه محصولات موردنیاز
+  approxMonthlyVolume: text('approx_monthly_volume'), // حجم خرید تقریبی (متن آزاد)
+  businessDescription: text('business_description'),
   salesRepId: uuid('sales_rep_id').references(() => users.id, { onDelete: 'set null' }),
   notes: text('notes'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Customer favorites (علاقه‌مندی‌ها) — one table, all customer types. */
+export const wishlistItems = pgTable(
+  'wishlist_items',
+  {
+    id: id(),
+    customerId: uuid('customer_id').notNull().references(() => customers.id, { onDelete: 'cascade' }),
+    productId: uuid('product_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
+    variantId: uuid('variant_id').references(() => productVariants.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('wishlist_items_unique_uq').on(t.customerId, t.productId, t.variantId),
+    index('wishlist_items_customer_idx').on(t.customerId),
+  ],
+);
 
 export const addresses = pgTable('addresses', {
   id: id(),
@@ -115,6 +137,10 @@ export const products = pgTable(
     nameEn: text('name_en'),
     categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
     supplierId: uuid('supplier_id').references(() => suppliers.id, { onDelete: 'set null' }),
+    brandName: text('brand_name'), // برند/تولیدکننده (فقط مقدار تأییدشده)
+    // منشأ تأمین شفاف: looma_exclusive|direct_producer|official_rep|wholesaler|custom_order
+    // NULL = ثبت نشده؛ بج «تولید اختصاصی LOOMA» فقط برای looma_exclusive نمایش داده می‌شود.
+    supplySourceType: text('supply_source_type'),
     // Textile attributes — nullable on purpose: unverified stays NULL.
     composition: text('composition'),
     widthCm: integer('width_cm'),
@@ -141,6 +167,7 @@ export const products = pgTable(
   (t) => [
     index('products_category_status_idx').on(t.categoryId, t.status),
     index('products_status_idx').on(t.status),
+    index('products_supply_source_idx').on(t.supplySourceType),
   ],
 );
 
