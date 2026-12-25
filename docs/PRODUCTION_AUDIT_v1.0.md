@@ -49,11 +49,13 @@ PDF proof renders are 220dpi JPEG-in-PDF at trim size (A4 verified:
 
 ## 3. Remaining issues (must close before "production-ready" sign-off)
 
-1. **Display font licence (blocker for final exports):** Peyda/Dana are commercial
-   fonts. Purchase and archive the licence, install the fonts, then re-run
-   `tools/export_assets.py` with `LOOMA_FONT_DIRS` pointing at the licensed
-   fonts. Current exports were rendered with SIL-OFL substitutes (Vazirmatn,
-   Plus Jakarta Sans) available in the build environment.
+1. **Display font licence & weights:** Peyda files were supplied by the brand
+   owner (Peyda-Regular, Peyda-Black) and placed in local `fonts/` (gitignored —
+   commercial licence, not redistributed via git). All Persian text now references
+   Peyda first, and exports have been re-rendered with the real Peyda
+   (bold requests resolve to Peyda Black). Still open: (a) archive the licence
+   document; (b) optionally supply Peyda Bold/Medium/SemiBold for finer weight
+   matching in body/UI sizes; (c) outline text at prepress (see item 2).
 2. **Vector prepress PDFs:** produce final PDFs in Illustrator/InDesign —
    text outlined, CMYK conversion, +3mm bleed on all print items, foil as a
    SpotGold separation. SVG masters in this repo are the editable source.

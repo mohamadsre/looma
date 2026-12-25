@@ -38,7 +38,7 @@ def collect_fonts():
     env = os.environ.get("LOOMA_FONT_DIRS", "")
     dirs += [d for d in env.split(os.pathsep) if d]
     dirs += ["/tmp/fonts/vaz", "/tmp/fonts/jakarta"]
-    dirs += [str(ROOT / "fonts")]
+    dirs += [str(ROOT / "fonts"), str(ROOT)]
     files = []
     for d in dirs:
         p = Path(d)

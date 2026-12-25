@@ -48,7 +48,7 @@ Geometry/colour change = version bump; minor fix = `v1.1`. No file ships unversi
 | Stone Gray | `#626563` | Labels/metadata |
 | Matte Gold | `#C49B4B` | Lines/icons only — never small text |
 
-Fonts: **پیدا/دانا for all Persian text** (**commercial licence required**; Vazirmatn SIL OFL fallback) ·
+Fonts: **پیدا/دانا for all Persian text** (commercial licence — font files kept local in gitignored `fonts/`; Vazirmatn SIL OFL fallback) ·
 Plus Jakarta Sans Latin (SIL OFL) · IBM Plex Mono technical/SKU (SIL OFL).
 Fallbacks: Tahoma / Arial. Persian prose uses Persian digits; codes/prices use
 tabular Latin digits isolated with `dir=ltr`.
@@ -95,7 +95,7 @@ digital catalog cover 1080×1350**.
 
 ## ⚠️ Before industrial print (see docs/PRODUCTION_AUDIT_v1.0.md)
 
-1. **Licence Peyda/Dana**, install, convert text to outlines, re-export.
+1. **Licence Peyda/Dana** — archive the licence; convert text to outlines at prepress and re-export if weights are added.
 2. **Replace all sample data** (`LM-FB-2418`, `[PLACEHOLDER]`, `[000,000]`) and
    generate **real scannable QR/barcodes** (current ones are visual mocks).
 3. **Prepress:** CMYK conversion, +3mm bleed, foil as SpotGold separation —
