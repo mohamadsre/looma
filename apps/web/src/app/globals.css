@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+/*
+ * LOOMA design tokens — generated from the APPROVED Brand Guidelines v1.0.
+ * Do not change hex values without a brand version bump.
+ * Matte Gold (#C49B4B) is used for lines/icons/large accents only — never small text.
+ */
+@theme {
+  /* Approved palette */
+  --color-cypress: #143632;
+  --color-ivory: #f4efe6;
+  --color-gold: #c49b4b;
+  --color-charcoal: #1a1d1c;
+  --color-stone: #626563;
+  --color-hairline: #ddd6c8;
+
+  /* Approved status colors */
+  --color-success: #1c6b4b;
+  --color-warning: #9a6315;
+  --color-error: #a62c2b;
+
+  /* Approved typography system (Decision D2: Vazirmatn is the served Persian font) */
+  --font-fa: "Vazirmatn Variable", "Vazirmatn", Tahoma, sans-serif;
+  --font-latin: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "Courier New", monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-ivory font-fa text-charcoal antialiased;
+    font-feature-settings: "ss01" on;
+  }
+
+  ::selection {
+    background: #c49b4b;
+    color: #143632;
+  }
+
+  :focus-visible {
+    outline: 2px solid #c49b4b;
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Latin identifiers (SKU, lot numbers, prices in mono) must always render
+ * left-to-right with bidi isolation inside Persian RTL text.
+ */
+@utility ltr-id {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

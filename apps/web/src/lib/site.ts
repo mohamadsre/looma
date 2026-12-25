@@ -1,0 +1,33 @@
+/** Site-wide constants. No secrets belong here — see .env.example. */
+
+export const SITE = {
+  nameFa: 'لوما',
+  nameEn: 'LOOMA',
+  descriptor: 'LOOMA TEXTILES',
+  titleFa: 'لوما | پارچه',
+  descriptionFa:
+    'لوما — تأمین استاندارد پارچه برای بازار ایران؛ فروش خرده و عمده، سفارش نمونه و استعلام قیمت.',
+  taglineFa: 'پیش از دوخت، دقیق انتخاب کن',
+  taglineEn: 'Standardized Textile Supply',
+  url: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
+} as const;
+
+export type NavLink = {
+  label: string;
+  href: string;
+};
+
+/**
+ * Primary navigation. Phase B anchors point at the foundation preview
+ * sections; real routes land in Phases C–F without changing these labels.
+ */
+export const NAV_LINKS: NavLink[] = [
+  { label: 'خانه', href: '/' },
+  { label: 'کلکسیون‌ها', href: '/#collections' },
+  { label: 'خرید عمده', href: '/#wholesale' },
+  { label: 'نمونه پارچه', href: '/#samples' },
+  { label: 'درباره لوما', href: '/#story' },
+];
+
+/** Label used wherever demonstration content is shown (never fake data). */
+export const DEMO_BADGE_LABEL = 'نمایشی';
