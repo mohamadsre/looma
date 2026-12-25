@@ -7,20 +7,49 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './globals.css';
 import { Logo } from '@/components/brand/logo';
+import { JsonLd } from '@/components/seo/json-ld';
 import { Footer } from '@/components/layout/footer';
 import { Header } from '@/components/layout/header';
 import { SITE } from '@/lib/site';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE.url),
   title: {
     default: SITE.titleFa,
     template: '%s | لوما',
   },
   description: SITE.descriptionFa,
   applicationName: SITE.nameEn,
+  keywords: ['پارچه', 'خرید پارچه', 'روسری و شال', 'پارچه پرده', 'پارچه رومبلی', 'خرید عمده پارچه', 'لوما'],
+  openGraph: {
+    type: 'website',
+    locale: 'fa_IR',
+    siteName: 'لوما | LOOMA',
+    title: SITE.titleFa,
+    description: SITE.descriptionFa,
+    url: SITE.url,
+    images: [{ url: '/brand/pattern/LOOMA_Pattern_Weave_GoldOnCypress_v1.0.svg', alt: 'لوما — الگوی برند' }],
+  },
+  twitter: {
+    card: 'summary',
+    title: SITE.titleFa,
+    description: SITE.descriptionFa,
+  },
+  robots: { index: true, follow: true },
   icons: {
     icon: '/brand/brand/LOOMA_Favicon_v1.0.svg',
   },
+};
+
+const ORGANIZATION_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: 'لوما',
+  legalName: 'LOOMA Textiles',
+  url: SITE.url,
+  description: SITE.descriptionFa,
+  slogan: SITE.taglineFa,
+  logo: `${SITE.url.replace(/\/$/, '')}/brand/brand/LOOMA_Favicon_v1.0.svg`,
 };
 
 async function getCartCount(): Promise<number> {
@@ -53,6 +82,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="fa" dir="rtl">
       <body className="flex min-h-screen flex-col bg-ivory font-fa text-charcoal">
+        <JsonLd data={ORGANIZATION_JSON_LD} />
         <Header logo={<Logo className="h-11" />} cartCount={cartCount} isLoggedIn={isLoggedIn} />
         <main className="flex-1">{children}</main>
         <Footer />

@@ -6,10 +6,21 @@ import { parseShopParams } from './params';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'فروشگاه پارچه',
-  description: 'خرید پارچه متری، طاقه‌ای و نمونه از لوما — با مشخصات فنی شفاف و وضعیت موجودی روشن.',
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  const raw = await searchParams;
+  const hasFilters = Object.keys(raw).some((k) => k !== 'page');
+  return {
+    title: 'فروشگاه پارچه',
+    description: 'خرید پارچه متری، طاقه‌ای و نمونه از لوما — با مشخصات فنی شفاف و وضعیت موجودی روشن.',
+    alternates: { canonical: '/shop' },
+    // Filtered/search result pages must not compete with the canonical shop URL.
+    robots: hasFilters ? { index: false, follow: true } : { index: true, follow: true },
+  };
+}
 
 export default async function ShopPage({
   searchParams,

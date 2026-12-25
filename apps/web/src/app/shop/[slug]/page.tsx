@@ -20,14 +20,27 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { slug } = await params;
+  const raw = await searchParams;
+  const hasFilters = Object.keys(raw).some((k) => k !== 'page');
   const db = await getDb();
   const category = await getCategoryBySlug(db, slug);
   if (!category) return { title: 'دسته‌بندی' };
+  const title = category.seoTitleFa ?? `${category.nameFa} | لوما`;
+  const description = category.seoDescFa ?? category.descriptionFa ?? undefined;
   return {
-    title: category.seoTitleFa ?? `${category.nameFa} | لوما`,
-    description: category.seoDescFa ?? category.descriptionFa ?? undefined,
+    title,
+    description,
+    alternates: { canonical: `/shop/${category.slug}` },
+    openGraph: {
+      type: 'website',
+      locale: 'fa_IR',
+      title,
+      description,
+      url: `/shop/${category.slug}`,
+    },
+    robots: hasFilters ? { index: false, follow: true } : { index: true, follow: true },
   };
 }
 

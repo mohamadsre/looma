@@ -21,6 +21,8 @@ import { toggleFavoriteAction } from '@/app/account/actions';
 import { supplierOffers } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { supplySourceLabel } from '@/modules/catalog/types';
+import { JsonLd } from '@/components/seo/json-ld';
+import { SITE } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -112,8 +114,47 @@ export default async function ProductPage({ params, searchParams }: Props) {
     ['نمونه', p.sampleAvailable ? 'قابل سفارش' : 'ثبت نشده است'],
   ];
 
+  const base = SITE.url.replace(/\/$/, '');
+  const availabilitySchema =
+    p.availability.status === 'available' || p.availability.status === 'limited'
+      ? 'https://schema.org/InStock'
+      : p.availability.status === 'supplier_confirmation' || p.availability.status === 'made_to_order'
+        ? 'https://schema.org/PreOrder'
+        : 'https://schema.org/OutOfStock';
+  const breadcrumbItems = [
+    { '@type': 'ListItem', position: 1, name: 'فروشگاه', item: `${base}/shop` },
+    ...(p.categorySlug && p.categoryNameFa
+      ? [{ '@type': 'ListItem', position: 2, name: p.categoryNameFa, item: `${base}/shop/${p.categorySlug}` }]
+      : []),
+    { '@type': 'ListItem', position: p.categorySlug ? 3 : 2, name: p.nameFa, item: `${base}/products/${p.slug}` },
+  ];
+  const mainUnit: SellingUnit = units.includes('meter') ? 'meter' : units.includes('piece') ? 'piece' : units[0];
+  const mainUnitPrice = (publicTiersByAudience.retail?.[mainUnit] ?? [])[0]?.priceToman ?? null;
+  const productJsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: p.nameFa,
+    sku: p.sku,
+    description: `${p.nameFa} — کد کالا ${p.sku}`,
+    ...(p.brandName ? { brand: { '@type': 'Brand', name: p.brandName } } : {}),
+    ...(mainUnitPrice != null
+      ? {
+          offers: {
+            '@type': 'Offer',
+            url: `${base}/products/${p.slug}`,
+            priceCurrency: 'IRR',
+            price: mainUnitPrice * 10,
+            availability: availabilitySchema,
+            itemCondition: 'https://schema.org/NewCondition',
+          },
+        }
+      : { availability: availabilitySchema }),
+  };
+
   return (
     <Container className="py-10 lg:py-14">
+      <JsonLd data={productJsonLd} />
+      <JsonLd data={{ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: breadcrumbItems }} />
       <nav aria-label="مسیر صفحه" className="mb-6 flex flex-wrap items-center gap-2 text-sm text-stone">
         <Link href="/shop" className="hover:text-cypress">
           فروشگاه
