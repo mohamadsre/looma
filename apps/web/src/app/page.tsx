@@ -92,7 +92,7 @@ export default function HomePage() {
         <Container className="relative grid items-center gap-12 py-20 lg:grid-cols-2 lg:py-28">
           <div>
             <div className="flex flex-wrap items-center gap-3">
-              <Badge tone="demo">نسخه نمایشی — فاز B</Badge>
+              <Badge tone="onDark">نسخه نمایشی — فاز B</Badge>
               <span className="font-latin text-sm tracking-[0.2em] text-ivory/70" dir="ltr">
                 {SITE.descriptor}
               </span>
@@ -109,12 +109,7 @@ export default function HomePage() {
                 مشاهده کلکسیون‌ها
                 <ArrowLeftIcon className="h-5 w-5" />
               </Button>
-              <Button
-                href="#wholesale"
-                size="lg"
-                variant="outline"
-                className="border-ivory/40 bg-transparent text-ivory hover:border-ivory hover:bg-ivory/10"
-              >
+              <Button href="#wholesale" size="lg" variant="outlineLight">
                 خرید عمده
               </Button>
             </div>

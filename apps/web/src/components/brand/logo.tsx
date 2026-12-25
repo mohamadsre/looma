@@ -45,12 +45,27 @@ type LogoProps = {
   label?: string;
 };
 
+/**
+ * The masters were authored with the design-source family names
+ * ('Plus Jakarta Sans', 'Vazirmatn'). The served webfonts register as
+ * "...Variable" families, so map the names to the served ones — geometry,
+ * colors and shapes are untouched, text simply paints in the brand fonts.
+ */
+function withServedFontNames(svg: string): string {
+  return svg
+    .replaceAll(`'Plus Jakarta Sans'`, `'Plus Jakarta Sans Variable'`)
+    .replaceAll(`'Vazirmatn'`, `'Vazirmatn Variable'`)
+    .replaceAll(`"Plus Jakarta Sans"`, `"Plus Jakarta Sans Variable"`)
+    .replaceAll(`"Vazirmatn"`, `"Vazirmatn Variable"`);
+}
+
 export function Logo({
   variant = 'primary',
   className,
   label = 'لوما — LOOMA Textiles',
 }: LogoProps) {
-  const svg = LogoSvg({ variant });
+  const rawSvg = LogoSvg({ variant });
+  const svg = rawSvg ? withServedFontNames(rawSvg) : null;
 
   if (!svg) {
     return (
@@ -69,8 +84,12 @@ export function Logo({
   }
 
   return (
+    // dir="ltr": the masters are authored LTR-first. Inside an RTL document
+    // the SVG <text> elements would otherwise inherit direction:rtl and
+    // place their text to the LEFT of the anchor point, breaking the lockup.
     <span
       role="img"
+      dir="ltr"
       aria-label={label}
       className={cn('inline-flex [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-full', className)}
       dangerouslySetInnerHTML={{ __html: svg }}

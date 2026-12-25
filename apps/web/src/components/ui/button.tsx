@@ -1,7 +1,12 @@
 import type { ButtonHTMLAttributes, MouseEventHandler, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
-export type ButtonVariant = 'primary' | 'gold' | 'outline' | 'ghost';
+export type ButtonVariant =
+  | 'primary'
+  | 'gold'
+  | 'outline'
+  | 'outlineLight'
+  | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
@@ -9,6 +14,9 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   gold: 'bg-gold text-cypress hover:brightness-95',
   outline:
     'border border-hairline bg-white text-cypress hover:border-gold hover:bg-ivory',
+  /** For Cypress/dark surfaces — ivory text stays legible (no bg override). */
+  outlineLight:
+    'border border-ivory/40 bg-transparent text-ivory hover:border-ivory hover:bg-ivory/10',
   ghost: 'text-cypress hover:bg-white/70',
 };
 
