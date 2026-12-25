@@ -234,3 +234,14 @@ export async function getProductBySlug(db: Db, slug: string) {
   }
   return { product: enriched, variants, passedLots, related };
 }
+
+/** LOOMA-exclusive collection (only products flagged looma_exclusive in DB). */
+export async function listExclusiveProducts(db: Db, limit = 8) {
+  const rows = await db
+    .select({ product: products })
+    .from(products)
+    .where(and(eq(products.supplySourceType, 'looma_exclusive'), eq(products.status, 'active')))
+    .orderBy(asc(products.sku))
+    .limit(limit);
+  return enrich(db, rows.map((r) => r.product));
+}

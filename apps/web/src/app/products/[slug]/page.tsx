@@ -14,7 +14,13 @@ import { Eyebrow, Heading, Text } from '@/components/ui/typography';
 import { formatNumber, formatToman } from '@/lib/format';
 import { getProductBySlug } from '@/modules/catalog/service';
 import { SELLING_UNIT_LABELS_FA, type SellingUnit } from '@/modules/catalog/types';
-import { getProductTiers } from '@/modules/pricing/service';
+import { getProductTiers, type Audience } from '@/modules/pricing/service';
+import { getSessionCustomer } from '@/lib/auth';
+import { audienceForCustomer, isFavorite } from '@/modules/customers/service';
+import { toggleFavoriteAction } from '@/app/account/actions';
+import { supplierOffers } from '@/db/schema';
+import { eq } from 'drizzle-orm';
+import { supplySourceLabel } from '@/modules/catalog/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,13 +68,32 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
   const { product: p, variants, passedLots, related } = data;
   const units = (p.sellingUnits as SellingUnit[]) ?? ['meter'];
+
+  // Effective audience drives the calculator; all audiences are shown
+  // publicly in tier tables (D1: display public, purchase gated).
+  const session = await getSessionCustomer(db).catch(() => null);
+  const audience: Audience = audienceForCustomer(session?.customer ?? undefined);
+  const customerId = session?.customer?.id ?? null;
+  const favorite = customerId ? await isFavorite(db, customerId, p.id) : false;
+
+  const toTiers = (rows: { minQty: number; priceToman: number }[]) =>
+    rows.map((t) => ({ minQty: t.minQty, priceToman: t.priceToman })).sort((a, b) => a.minQty - b.minQty);
   const tiersByUnit: Partial<Record<SellingUnit, { minQty: number; priceToman: number }[]>> = {};
-  for (const unit of units) {
-    const tiers = await getProductTiers(db, p.id, 'retail', unit);
-    tiersByUnit[unit] = tiers
-      .map((t) => ({ minQty: t.minQty, priceToman: t.priceToman }))
-      .sort((a, b) => a.minQty - b.minQty);
+  const publicTiersByAudience: Partial<Record<Audience, Partial<Record<SellingUnit, { minQty: number; priceToman: number }[]>>>> = {};
+  for (const aud of ['retail', 'professional', 'wholesale'] as Audience[]) {
+    publicTiersByAudience[aud] = {};
+    for (const unit of units) {
+      const rows = toTiers(await getProductTiers(db, p.id, aud, unit));
+      publicTiersByAudience[aud]![unit] = rows;
+      if (aud === audience) tiersByUnit[unit] = rows;
+    }
   }
+  const [offer] = await db
+    .select()
+    .from(supplierOffers)
+    .where(eq(supplierOffers.productId, p.id))
+    .limit(1);
+  const supplyLabel = supplySourceLabel(p.supplySourceType);
 
   const specs: [string, string | null][] = [
     ['ترکیب الیاف', p.composition],
@@ -81,6 +106,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
     ['بافت / پرداخت', p.texture],
     ['کاربرد', p.applicationFa],
     ['کشور مبدأ (تأییدشده)', p.originCountry],
+    ['برند / تولیدکننده', p.brandName],
+    ['منشأ تأمین', supplyLabel],
     ['حداقل سفارش', `${formatNumber(p.moq)} ${units[0] ? SELLING_UNIT_LABELS_FA[units[0]] : ''}`],
     ['نمونه', p.sampleAvailable ? 'قابل سفارش' : 'ثبت نشده است'],
   ];
@@ -114,6 +141,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
         <div>
           <div className="flex flex-wrap items-center gap-2">
+            {p.supplySourceType === 'looma_exclusive' && <Badge tone="success">تولید اختصاصی LOOMA</Badge>}
             {p.isDemo && <Badge tone="demo">کالای نمایشی (DEMO)</Badge>}
             <span className="font-mono ltr-id text-sm text-stone">{p.sku}</span>
           </div>
@@ -158,53 +186,91 @@ export default async function ProductPage({ params, searchParams }: Props) {
             />
           </div>
 
+          {customerId && (
+            <form action={toggleFavoriteAction} className="mt-4">
+              <input type="hidden" name="productId" value={p.id} />
+              <input type="hidden" name="back" value={`/products/${p.slug}`} />
+              <Button type="submit" variant="outline" size="sm">
+                {favorite ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'}
+              </Button>
+            </form>
+          )}
+
           <div className="mt-5 rounded-xl border border-hairline bg-white p-5">
             <Heading as="h3">خرید عمده و استعلام</Heading>
-            <Text tone="muted" className="mt-2 text-sm">
-              خریداران تجاری پیش از ثبت قطعی، موجودی و قیمت نهایی را از فروش تأیید می‌گیرند. قیمت‌های عمده پس از تأیید حساب تجاری نمایش داده می‌شود.
+            <Text tone="muted" className="mt-2 text-sm leading-7">
+              قیمت‌های عمده و حرفه‌ای برای آگاهی عمومی نمایش داده می‌شوند؛ خرید با این قیمت‌ها پس از تأیید حساب تجاری فعال است.
+              خریداران تجاری پیش از ثبت قطعی، موجودی و قیمت نهایی را از فروش تأیید می‌گیرند.
             </Text>
-            <div className="mt-4">
-              <Button href="/#wholesale" variant="outline">
-                اطلاعات خرید عمده
+            {offer?.leadTimeDays != null && (
+              <p className="mt-2 text-sm text-stone">
+                زمان تقریبی تأمین از منبع: {formatNumber(offer.leadTimeDays)} روز (پس از تأیید فروش)
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Button href={`/account/quotations/new?productId=${p.id}`} variant="outline">
+                استعلام سفارش عمده
+              </Button>
+              <Button href="/wholesale" variant="ghost">
+                شرایط همکاری عمده
               </Button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Tier pricing */}
+      {/* Tier pricing — public for all audiences (D1) */}
       <section aria-label="قیمت پلکانی" className="mt-14">
         <Eyebrow>قیمت‌گذاری</Eyebrow>
-        <Heading className="mt-3">جدول قیمت پلکانی (خرده‌فروشی)</Heading>
-        <div className="mt-6 grid gap-5 md:grid-cols-2">
-          {units.map((unit) => (
-            <div key={unit} className="overflow-hidden rounded-xl border border-hairline bg-white">
-              <p className="border-b border-hairline bg-ivory px-5 py-3 font-extrabold text-cypress">
-                واحد: {SELLING_UNIT_LABELS_FA[unit]}
-              </p>
-              {(tiersByUnit[unit] ?? []).length === 0 ? (
-                <p className="px-5 py-4 text-sm text-stone">برای این واحد قیمتی ثبت نشده است.</p>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-start text-stone">
-                      <th scope="col" className="px-5 py-3 font-bold">حداقل تعداد</th>
-                      <th scope="col" className="px-5 py-3 font-bold">قیمت هر واحد</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(tiersByUnit[unit] ?? []).map((t) => (
-                      <tr key={t.minQty} className="border-t border-hairline">
-                        <td className="px-5 py-3">{formatNumber(t.minQty)} {SELLING_UNIT_LABELS_FA[unit]}</td>
-                        <td className="px-5 py-3 font-extrabold text-charcoal">{formatToman(t.priceToman)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+        <Heading className="mt-3">جدول قیمت پلکانی</Heading>
+        <Text tone="muted" className="mt-2 text-sm leading-7">
+          قیمت نهایی بر اساس نوع حساب و تعداد شما روی سرور محاسبه می‌شود؛ در ماشین‌حساب بالا مبلغ لحظه‌ای را می‌بینید.
+        </Text>
+        {(['retail', 'professional', 'wholesale'] as Audience[]).map((aud) => {
+          const audTiers = publicTiersByAudience[aud] ?? {};
+          const hasAny = units.some((u) => (audTiers[u] ?? []).length > 0);
+          if (!hasAny) return null;
+          const audLabel = aud === 'retail' ? 'خرده‌فروشی' : aud === 'professional' ? 'حرفه‌ای (خیاط/مزون)' : 'عمده';
+          return (
+            <div key={aud} className="mt-8">
+              <Heading as="h3">
+                {audLabel}
+                {aud !== 'retail' && audience !== aud && (
+                  <span className="ms-2 text-sm font-bold text-stone">(خرید پس از تأیید حساب)</span>
+                )}
+              </Heading>
+              <div className="mt-4 grid gap-5 md:grid-cols-2">
+                {units.map((unit) => (
+                  <div key={unit} className="overflow-hidden rounded-xl border border-hairline bg-white">
+                    <p className="border-b border-hairline bg-ivory px-5 py-3 font-extrabold text-cypress">
+                      واحد: {SELLING_UNIT_LABELS_FA[unit]}
+                    </p>
+                    {(audTiers[unit] ?? []).length === 0 ? (
+                      <p className="px-5 py-4 text-sm text-stone">برای این واحد قیمتی ثبت نشده است.</p>
+                    ) : (
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="text-start text-stone">
+                            <th scope="col" className="px-5 py-3 font-bold">حداقل تعداد</th>
+                            <th scope="col" className="px-5 py-3 font-bold">قیمت هر واحد</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(audTiers[unit] ?? []).map((t) => (
+                            <tr key={t.minQty} className="border-t border-hairline">
+                              <td className="px-5 py-3">{formatNumber(t.minQty)} {SELLING_UNIT_LABELS_FA[unit]}</td>
+                              <td className="px-5 py-3 font-extrabold text-charcoal">{formatToman(t.priceToman)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
-          ))}
-        </div>
+          );
+        })}
       </section>
 
       {/* Technical specifications */}

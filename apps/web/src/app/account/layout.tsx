@@ -26,7 +26,11 @@ export default async function AccountLayout({ children }: { children: ReactNode 
 
   const showBusiness = customer.type !== 'retail' || customer.wholesaleStatus !== 'none';
   const links = showBusiness
-    ? [...BASE_LINKS, { href: '/account/business', label: 'پروفایل کسب‌وکار' }]
+    ? [
+        ...BASE_LINKS,
+        { href: '/account/business', label: 'پروفایل کسب‌وکار' },
+        { href: '/account/quotations', label: 'درخواست‌های عمده' },
+      ]
     : [...BASE_LINKS];
 
   return (

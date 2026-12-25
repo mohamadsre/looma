@@ -17,6 +17,7 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
           className="h-44 w-full object-cover"
         />
         <span className="absolute start-3 top-3 flex flex-col items-start gap-1.5">
+          {product.supplySourceType === 'looma_exclusive' && <Badge tone="success">تولید اختصاصی LOOMA</Badge>}
           {product.isDemo && <Badge tone="demo">نمایشی</Badge>}
           {product.sampleAvailable && <Badge tone="neutral">نمونه دارد</Badge>}
         </span>

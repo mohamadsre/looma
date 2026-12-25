@@ -114,6 +114,8 @@ export async function seed(db: Db) {
   ]);
 
   const parentCats = [
+    { id: uid(300), slug: 'scarf-shawl', nameFa: 'روسری و شال', nameEn: 'Scarves & Shawls', sortOrder: 0,
+      seoTitleFa: 'خرید روسری و شال | تولید اختصاصی لوما', seoDescFa: 'روسری ژاکارد، روسری طرح‌دار و شال با قیمت خرده و عمده شفاف؛ محصولات تولید اختصاصی لوما با مشخصات فنی کامل (نمایشی).' },
     { id: uid(301), slug: 'upholstery', nameFa: 'پارچه مبلی', nameEn: 'Upholstery Fabrics', sortOrder: 1 },
     { id: uid(302), slug: 'apparel', nameFa: 'پارچه پوشاک', nameEn: 'Apparel Fabrics', sortOrder: 2 },
     { id: uid(303), slug: 'curtain-decor', nameFa: 'پرده و دکوراسیون', nameEn: 'Curtain & Decor', sortOrder: 3 },
@@ -125,61 +127,106 @@ export async function seed(db: Db) {
     { id: uid(313), parentId: uid(302), slug: 'apparel-cotton', nameFa: 'کتانی پوشاک', sortOrder: 2 },
     { id: uid(314), parentId: uid(303), slug: 'curtain-sheer', nameFa: 'حریر پرده', sortOrder: 1 },
     { id: uid(315), parentId: uid(303), slug: 'decor-velvet', nameFa: 'مخمل دکوراتیو', sortOrder: 2 },
+    { id: uid(316), parentId: uid(300), slug: 'jacquard-scarf', nameFa: 'روسری ژاکارد', sortOrder: 1 },
+    { id: uid(317), parentId: uid(300), slug: 'patterned-scarf', nameFa: 'روسری طرح‌دار', sortOrder: 2 },
+    { id: uid(318), parentId: uid(300), slug: 'plain-scarf', nameFa: 'روسری ساده', sortOrder: 3 },
+    { id: uid(319), parentId: uid(300), slug: 'shawl', nameFa: 'شال', sortOrder: 4 },
+    { id: uid(320), parentId: uid(300), slug: 'jacquard-shawl', nameFa: 'شال ژاکارد', sortOrder: 5 },
+    { id: uid(321), parentId: uid(303), slug: 'curtain-tulle', nameFa: 'تور پرده', sortOrder: 3 },
+    { id: uid(322), parentId: uid(303), slug: 'curtain-jacquard', nameFa: 'ژاکارد پرده‌ای', sortOrder: 4 },
+    { id: uid(323), parentId: uid(303), slug: 'curtain-satin', nameFa: 'ساتن پرده‌ای', sortOrder: 5 },
+    { id: uid(324), parentId: uid(303), slug: 'curtain-heavy', nameFa: 'پارچه ضخیم پرده', sortOrder: 6 },
+    { id: uid(325), parentId: uid(303), slug: 'decor-fabric', nameFa: 'پارچه دکوراتیو', sortOrder: 7 },
   ]);
 
   type P = typeof products.$inferInsert;
   const demoProducts: P[] = [
     {
-      id: uid(401), sku: 'LM-UP-1001', slug: 'demo-upholstery-weave', nameFa: 'پارچه مبلی بافت درشت — نمایشی', nameEn: 'Demo Upholstery Weave',
+      id: uid(401), sku: 'LM-UP-1001', supplySourceType: 'wholesaler', slug: 'demo-upholstery-weave', nameFa: 'پارچه مبلی بافت درشت — نمایشی', nameEn: 'Demo Upholstery Weave',
       categoryId: uid(311), supplierId: SUP1, composition: 'پلی‌استر ۷۰٪ / پنبه ۳۰٪', widthCm: 140, gsm: 420, weightGrams: 588,
       weaveType: 'بافت ساده', colorFa: 'کرم', colorCode: '#E8DFC8', pattern: 'ساده', texture: 'زبر متوسط', applicationFa: 'مبلمان خانگی',
       originCountry: null, moq: 1, sellingUnits: ['meter', 'roll', 'sample'], sampleAvailable: true,
       careInstructionsFa: 'خشکشویی ملایم؛ اتوکشی با حرارت کم.', status: 'active', isFeatured: true, isDemo: true,
     },
     {
-      id: uid(402), sku: 'LM-UP-1002', slug: 'demo-velvet-upholstery', nameFa: 'مخمل مبلی — نمایشی', nameEn: 'Demo Velvet',
+      id: uid(402), sku: 'LM-UP-1002', supplySourceType: 'wholesaler', slug: 'demo-velvet-upholstery', nameFa: 'مخمل مبلی — نمایشی', nameEn: 'Demo Velvet',
       categoryId: uid(311), supplierId: SUP1, composition: 'ویسکوز ۱۰۰٪', widthCm: 140, gsm: 380,
       weaveType: 'مخمل', colorFa: 'زیتونی', colorCode: '#6B6F4E', pattern: 'ساده', texture: 'مخملی', applicationFa: 'مبلمان و کوسن',
       originCountry: null, moq: 1, sellingUnits: ['meter', 'roll', 'sample'], sampleAvailable: true,
       careInstructionsFa: 'فقط خشکشویی.', status: 'active', isFeatured: true, isDemo: true,
     },
     {
-      id: uid(403), sku: 'LM-AP-2001', slug: 'demo-linen-apparel', nameFa: 'لینن پوشاک تابستانه — نمایشی', nameEn: 'Demo Linen',
+      id: uid(403), sku: 'LM-AP-2001', supplySourceType: 'wholesaler', slug: 'demo-linen-apparel', nameFa: 'لینن پوشاک تابستانه — نمایشی', nameEn: 'Demo Linen',
       categoryId: uid(312), supplierId: SUP2, composition: 'لینن ۸۵٪ / پنبه ۱۵٪', widthCm: 145, gsm: 180,
       weaveType: 'بافت ساده', colorFa: 'سفید خاکی', colorCode: '#EFE6D4', pattern: 'ساده', texture: 'نرم', applicationFa: 'پیراهن و مانتو',
       originCountry: null, moq: 5, sellingUnits: ['meter', 'roll', 'sample'], sampleAvailable: true,
       careInstructionsFa: 'شستشو با آب سرد.', status: 'active', isFeatured: false, isDemo: true,
     },
     {
-      id: uid(404), sku: 'LM-AP-2002', slug: 'demo-cotton-apparel', nameFa: 'کتانی پوشاک — نمایشی', nameEn: 'Demo Cotton',
+      id: uid(404), sku: 'LM-AP-2002', supplySourceType: 'wholesaler', slug: 'demo-cotton-apparel', nameFa: 'کتانی پوشاک — نمایشی', nameEn: 'Demo Cotton',
       categoryId: uid(313), supplierId: SUP1, composition: 'پنبه ۱۰۰٪', widthCm: 150, gsm: 160,
       weaveType: 'بافت ساده', colorFa: 'آبی روشن', colorCode: '#A8C3CF', pattern: 'ساده', texture: 'صاف', applicationFa: 'پوشاک',
       originCountry: null, moq: 1, sellingUnits: ['meter', 'roll', 'sample'], sampleAvailable: true,
       careInstructionsFa: 'شستشو در ۳۰ درجه.', status: 'active', isFeatured: true, isDemo: true,
     },
     {
-      id: uid(405), sku: 'LM-CD-3001', slug: 'demo-sheer-curtain', nameFa: 'حریر پرده — نمایشی', nameEn: 'Demo Sheer',
+      id: uid(405), sku: 'LM-CD-3001', supplySourceType: 'custom_order', slug: 'demo-sheer-curtain', nameFa: 'حریر پرده — نمایشی', nameEn: 'Demo Sheer',
       categoryId: uid(314), supplierId: SUP2, composition: 'پلی‌استر ۱۰۰٪', widthCm: null, gsm: null,
       weaveType: 'حریر', colorFa: 'سفید', colorCode: '#F7F3EA', pattern: 'ساده', texture: 'شفاف', applicationFa: 'پرده حریر',
       originCountry: null, moq: 10, sellingUnits: ['meter', 'roll'], sampleAvailable: false,
       careInstructionsFa: null, status: 'active', isFeatured: false, isDemo: true,
     },
     {
-      id: uid(406), sku: 'LM-CD-3002', slug: 'demo-decor-velvet', nameFa: 'مخمل دکوراتیو — نمایشی', nameEn: 'Demo Decor Velvet',
+      id: uid(406), sku: 'LM-CD-3002', supplySourceType: 'wholesaler', slug: 'demo-decor-velvet', nameFa: 'مخمل دکوراتیو — نمایشی', nameEn: 'Demo Decor Velvet',
       categoryId: uid(315), supplierId: SUP2, composition: 'مخمل پلی‌استر', widthCm: 140, gsm: 350,
       weaveType: 'مخمل', colorFa: 'سرمه‌ای', colorCode: '#22344A', pattern: 'ساده', texture: 'مخملی', applicationFa: 'پرده ضخیم',
       originCountry: null, moq: 1, sellingUnits: ['meter', 'roll'], sampleAvailable: false,
       careInstructionsFa: null, status: 'active', isFeatured: false, isDemo: true,
     },
     {
-      id: uid(407), sku: 'LM-UP-1003', slug: 'demo-faux-leather', nameFa: 'چرم مصنوعی مبلی — نمایشی', nameEn: 'Demo Faux Leather',
+      id: uid(407), sku: 'LM-UP-1003', supplySourceType: 'direct_producer', slug: 'demo-faux-leather', nameFa: 'چرم مصنوعی مبلی — نمایشی', nameEn: 'Demo Faux Leather',
       categoryId: uid(311), supplierId: SUP1, composition: 'PU / پلی‌استر', widthCm: 140, gsm: 600,
       weaveType: 'چرم مصنوعی', colorFa: 'قهوه‌ای', colorCode: '#7A5230', pattern: 'ساده', texture: 'چرم', applicationFa: 'مبلمان اداری',
       originCountry: null, moq: 1, sellingUnits: ['piece', 'roll'], sampleAvailable: false,
       careInstructionsFa: 'فقط دستمال مرطوب.', status: 'active', isFeatured: false, isDemo: true,
     },
     {
-      id: uid(408), sku: 'LM-AP-2003', slug: 'demo-mohair-apparel', nameFa: 'پشم موهر پوشاک — نمایشی', nameEn: 'Demo Mohair',
+      id: uid(409), sku: 'LM-SC-4001', supplySourceType: 'looma_exclusive', slug: 'demo-jacquard-scarf', nameFa: 'روسری ژاکارد تولید اختصاصی — نمایشی', nameEn: 'Demo Jacquard Scarf (LOOMA Exclusive)',
+      categoryId: uid(316), supplierId: null, brandName: 'LOOMA', composition: 'پلی‌استر ۱۰۰٪ (نمایشی)', widthCm: 90, gsm: 85,
+      weaveType: 'ژاکارد', colorFa: 'سرمه‌ای طلایی', colorCode: '#22344A', pattern: 'ژاکارد', texture: 'نرم', applicationFa: 'روسری',
+      originCountry: null, moq: 1, sellingUnits: ['piece', 'sample'], sampleAvailable: true,
+      careInstructionsFa: 'شستشو با دست و آب سرد (نمایشی).', status: 'active', isFeatured: true, isDemo: true,
+    },
+    {
+      id: uid(410), sku: 'LM-SC-4002', supplySourceType: 'looma_exclusive', slug: 'demo-patterned-scarf', nameFa: 'روسری طرح‌دار تولید اختصاصی — نمایشی', nameEn: 'Demo Patterned Scarf (LOOMA Exclusive)',
+      categoryId: uid(317), supplierId: null, brandName: 'LOOMA', composition: 'ویسکوز ۱۰۰٪ (نمایشی)', widthCm: 90, gsm: 95,
+      weaveType: 'بافت ساده', colorFa: 'کرم طرح‌دار', colorCode: '#EFE6D4', pattern: 'طرح‌دار', texture: 'نرم', applicationFa: 'روسری',
+      originCountry: null, moq: 1, sellingUnits: ['piece', 'sample'], sampleAvailable: true,
+      careInstructionsFa: 'شستشو با دست و آب سرد (نمایشی).', status: 'active', isFeatured: true, isDemo: true,
+    },
+    {
+      id: uid(411), sku: 'LM-SC-4003', supplySourceType: 'direct_producer', slug: 'demo-plain-shawl', nameFa: 'شال ساده — نمایشی', nameEn: 'Demo Plain Shawl',
+      categoryId: uid(319), supplierId: SUP2, composition: 'پلی‌استر ۱۰۰٪ (نمایشی)', widthCm: 75, gsm: 70,
+      weaveType: 'بافت ساده', colorFa: 'مشکی', colorCode: '#1A1D1C', pattern: 'ساده', texture: 'سبک', applicationFa: 'شال',
+      originCountry: null, moq: 6, sellingUnits: ['piece'], sampleAvailable: false,
+      careInstructionsFa: 'شستشو با ماشین در دمای پایین (نمایشی).', status: 'active', isFeatured: false, isDemo: true,
+    },
+    {
+      id: uid(412), sku: 'LM-SC-4004', supplySourceType: 'looma_exclusive', slug: 'demo-jacquard-shawl', nameFa: 'شال ژاکارد تولید اختصاصی — نمایشی', nameEn: 'Demo Jacquard Shawl (LOOMA Exclusive)',
+      categoryId: uid(320), supplierId: null, brandName: 'LOOMA', composition: 'پلی‌استر ۸۵٪ / ویسکوز ۱۵٪ (نمایشی)', widthCm: 75, gsm: 110,
+      weaveType: 'ژاکارد', colorFa: 'زیتونی', colorCode: '#6B6F4E', pattern: 'ژاکارد', texture: 'لطیف', applicationFa: 'شال',
+      originCountry: null, moq: 1, sellingUnits: ['piece', 'sample'], sampleAvailable: true,
+      careInstructionsFa: 'خشکشویی ملایم (نمایشی).', status: 'active', isFeatured: true, isDemo: true,
+    },
+    {
+      id: uid(413), sku: 'LM-SC-4005', supplySourceType: 'official_rep', slug: 'demo-plain-scarf', nameFa: 'روسری ساده — نمایشی', nameEn: 'Demo Plain Scarf',
+      categoryId: uid(318), supplierId: SUP1, composition: 'نخی ۱۰۰٪ (نمایشی)', widthCm: 90, gsm: 80,
+      weaveType: 'بافت ساده', colorFa: 'سفید', colorCode: '#F7F3EA', pattern: 'ساده', texture: 'نرم', applicationFa: 'روسری',
+      originCountry: null, moq: 12, sellingUnits: ['piece'], sampleAvailable: false,
+      careInstructionsFa: 'شستشو با آب سرد (نمایشی).', status: 'active', isFeatured: false, isDemo: true,
+    },
+    {
+      id: uid(408), sku: 'LM-AP-2003', supplySourceType: 'direct_producer', slug: 'demo-mohair-apparel', nameFa: 'پشم موهر پوشاک — نمایشی', nameEn: 'Demo Mohair',
       categoryId: uid(313), supplierId: SUP2, composition: 'موهِر ۷۰٪ / پشم ۳۰٪', widthCm: 145, gsm: 220,
       weaveType: 'بافت ساده', colorFa: 'خاکستری', colorCode: '#9AA0A0', pattern: 'ساده', texture: 'ل نرم', applicationFa: 'پالتو و کت',
       originCountry: null, moq: 1, sellingUnits: ['meter', 'sample'], sampleAvailable: true,
@@ -228,6 +275,11 @@ export async function seed(db: Db) {
   addTiers(uid(406), [['professional', 'meter', 1, 515000], ['professional', 'roll', 1, 22700000]]);
   addTiers(uid(407), [['professional', 'piece', 1, 845000], ['professional', 'roll', 1, 8450000]]);
   addTiers(uid(408), [['professional', 'meter', 1, 1180000]]);
+  addTiers(uid(409), [['retail', 'piece', 1, 485000], ['retail', 'sample', 1, 65000], ['professional', 'piece', 1, 455000], ['professional', 'piece', 24, 425000], ['wholesale', 'piece', 24, 395000], ['wholesale', 'piece', 100, 365000]]);
+  addTiers(uid(410), [['retail', 'piece', 1, 425000], ['retail', 'sample', 1, 60000], ['professional', 'piece', 1, 399000], ['wholesale', 'piece', 24, 345000], ['wholesale', 'piece', 100, 318000]]);
+  addTiers(uid(411), [['retail', 'piece', 6, 215000], ['professional', 'piece', 6, 198000], ['wholesale', 'piece', 50, 172000], ['wholesale', 'piece', 200, 158000]]);
+  addTiers(uid(412), [['retail', 'piece', 1, 545000], ['retail', 'sample', 1, 70000], ['professional', 'piece', 1, 515000], ['wholesale', 'piece', 24, 465000], ['wholesale', 'piece', 100, 430000]]);
+  addTiers(uid(413), [['retail', 'piece', 12, 185000], ['professional', 'piece', 12, 172000], ['wholesale', 'piece', 100, 148000]]);
   await db.insert(priceTiers).values(tiers);
 
   // Supplier offers (reported availability — never on-hand)
@@ -235,6 +287,8 @@ export async function seed(db: Db) {
     { productId: uid(401), supplierId: SUP1, source: 'supplier', purchasePriceToman: 310000, reportedAvailableQty: 500, minPurchaseQty: 50, leadTimeDays: 3, lastVerifiedAt: new Date() },
     { productId: uid(403), supplierId: SUP2, source: 'supplier', purchasePriceToman: 265000, reportedAvailableQty: 300, minPurchaseQty: 60, leadTimeDays: 7, lastVerifiedAt: new Date() },
     { productId: uid(405), supplierId: SUP2, source: 'made_to_order', purchasePriceToman: 98000, reportedAvailableQty: null, minPurchaseQty: 100, leadTimeDays: 14, lastVerifiedAt: new Date() },
+    { productId: uid(411), supplierId: SUP2, source: 'supplier', purchasePriceToman: 145000, reportedAvailableQty: 400, minPurchaseQty: 50, leadTimeDays: 5, lastVerifiedAt: new Date() },
+    { productId: uid(413), supplierId: SUP1, source: 'supplier', purchasePriceToman: 128000, reportedAvailableQty: 600, minPurchaseQty: 100, leadTimeDays: 4, lastVerifiedAt: new Date() },
   ]);
 
   // Lots + inventory (physical stock only after QC pass)
@@ -245,6 +299,9 @@ export async function seed(db: Db) {
     { id: uid(604), productId: uid(404), supplierId: SUP1, lotNo: 'L-1404-04', receivedQty: 80, purchaseUnitCostToman: 175000, qcStatus: 'passed' },
     { id: uid(605), productId: uid(407), supplierId: SUP1, lotNo: 'L-1404-05', receivedQty: 15, purchaseUnitCostToman: 540000, qcStatus: 'passed' },
     { id: uid(606), productId: uid(408), supplierId: SUP2, lotNo: 'L-1404-06', receivedQty: 3, purchaseUnitCostToman: 860000, qcStatus: 'passed' },
+    { id: uid(607), productId: uid(409), supplierId: null, lotNo: 'L-SC-01', receivedQty: 120, purchaseUnitCostToman: 300000, qcStatus: 'passed' },
+    { id: uid(608), productId: uid(410), supplierId: null, lotNo: 'L-SC-02', receivedQty: 80, purchaseUnitCostToman: 265000, qcStatus: 'passed' },
+    { id: uid(609), productId: uid(412), supplierId: null, lotNo: 'L-SC-03', receivedQty: 60, purchaseUnitCostToman: 340000, qcStatus: 'passed' },
   ];
   await db.insert(lots).values(lotRows.map((l) => ({ ...l, receivedAt: new Date() })));
 

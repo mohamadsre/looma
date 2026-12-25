@@ -7,7 +7,7 @@ export const SITE = {
   titleFa: 'لوما | پارچه',
   descriptionFa:
     'لوما — تأمین استاندارد پارچه برای بازار ایران؛ فروش خرده و عمده، سفارش نمونه و استعلام قیمت.',
-  taglineFa: 'پیش از دوخت، دقیق انتخاب کن',
+  taglineFa: 'پارچه را دقیق انتخاب کنید؛ مطمئن تأمین کنید.',
   taglineEn: 'Standardized Textile Supply',
   url: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
 } as const;
@@ -24,8 +24,9 @@ export type NavLink = {
 export const NAV_LINKS: NavLink[] = [
   { label: 'خانه', href: '/' },
   { label: 'فروشگاه', href: '/shop' },
-  { label: 'خرید عمده', href: '/#wholesale' },
-  { label: 'نمونه پارچه', href: '/shop?sample=1' },
+  { label: 'روسری و شال', href: '/shop/scarf-shawl' },
+  { label: 'تولید اختصاصی LOOMA', href: '/looma-exclusive' },
+  { label: 'خرید عمده', href: '/wholesale' },
   { label: 'درباره لوما', href: '/#story' },
 ];
 

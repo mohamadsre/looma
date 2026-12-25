@@ -15,6 +15,7 @@ import {
   getFeaturedProducts,
   getLatestProducts,
   groupCategories,
+  listExclusiveProducts,
 } from '@/modules/catalog/service';
 import { SITE } from '@/lib/site';
 
@@ -59,7 +60,7 @@ const SUBBRANDS = [
 
 export default async function HomePage() {
   const db = await getDb();
-  const [allCategories, featured, latest, latestArticles] = await Promise.all([
+  const [allCategories, featured, latest, latestArticles, exclusive] = await Promise.all([
     getCategories(db),
     getFeaturedProducts(db, 4),
     getLatestProducts(db, 4),
@@ -69,10 +70,11 @@ export default async function HomePage() {
       .where(and(eq(articles.status, 'published')))
       .orderBy(desc(articles.publishedAt))
       .limit(2),
+    listExclusiveProducts(db, 4),
   ]);
   const byParent = groupCategories(allCategories);
   const rootCategories = byParent.get(null) ?? [];
-  const categoriesWithChildren = rootCategories.slice(0, 3);
+  const categoriesWithChildren = rootCategories.slice(0, 4);
 
   return (
     <>
@@ -96,15 +98,14 @@ export default async function HomePage() {
               {SITE.taglineFa}
             </Heading>
             <Text tone="onDarkMuted" className="mt-6 max-w-xl text-lg leading-9">
-              لوما، تأمین استاندارد پارچه برای بازار ایران — فروش خرده و عمده
-              با مشخصات فنی شفاف، وضعیت موجودی روشن و امکان سفارش نمونه.
+              خرید خرده و عمده پارچه، محصولات تولید اختصاصی و تأمین تخصصی برای کسب‌وکارها — با قیمت پلکانی شفاف و منشأ تأمین روشن.
             </Text>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Button href="/shop" variant="gold" size="lg">
                 مشاهده محصولات
                 <ArrowLeftIcon className="h-5 w-5" />
               </Button>
-              <Button href="#wholesale" size="lg" variant="outlineLight">
+              <Button href="/wholesale" size="lg" variant="outlineLight">
                 خرید عمده
               </Button>
             </div>
@@ -134,6 +135,32 @@ export default async function HomePage() {
       </section>
 
       {/* Featured collections (live categories) */}
+      {/* LOOMA-exclusive collection (DB-flagged products only) */}
+      {exclusive.length > 0 && (
+        <section aria-label="کالکشن تولید اختصاصی لوما" className="border-b border-hairline bg-ivory py-16 lg:py-20">
+          <Container>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <Eyebrow>تولید اختصاصی LOOMA</Eyebrow>
+                <Heading className="mt-3">کالکشن تولید اختصاصی لوما</Heading>
+                <Text tone="muted" className="mt-3 max-w-2xl leading-8">
+                  روسری و شال و پارچه‌هایی که با مشخصات فنی مشخص در مجموعه لوما تولید شده‌اند؛ با نشان «تولید اختصاصی LOOMA» روی هر کالا.
+                </Text>
+              </div>
+              <Button href="/looma-exclusive" variant="outline">
+                معرفی کالکشن
+                <ArrowLeftIcon className="h-5 w-5" />
+              </Button>
+            </div>
+            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {exclusive.map((prod) => (
+                <ProductCard key={prod.id} product={prod} />
+              ))}
+            </div>
+          </Container>
+        </section>
+      )}
+
       <section id="collections" className="scroll-mt-32 py-16 lg:py-20">
         <Container>
           <div className="flex flex-wrap items-end justify-between gap-4">
