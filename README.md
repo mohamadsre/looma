@@ -1,121 +1,108 @@
-# LOOMA | لوما — کتابخانه فایل‌های SVG برند
+# LOOMA | لوما — Brand Identity System (Phase 2)
 
-بسته کامل دارایی‌های SVG هویت بصری برند **لوما | LOOMA TEXTILES** (نسخه ۱.۰)،
-ساخته‌شده بر اساس «بسته اجرایی نهایی پروژه» (فازهای ۴ تا ۸): توکن‌های طراحی،
-مونوگرام اپتیکال L، پترن بافت، اقلام چاپی و قالب‌های دیجیتال.
+Complete, production-oriented brand identity system for **LOOMA TEXTILES**
+(لوما، نساجی و پارچه), finalized from the approved Phase 1 direction:
+Architectural LOOMA wordmark + geometric L monogram + bilingual Persian/Latin
+system, Cypress Green `#143632` primary.
 
-**تعداد فایل‌ها: ۳۹ عدد SVG** در چهار پوشه:
+**68 editable SVG masters** + transparent PNG exports (44) + PDF proof renders
+(24) + interactive Brand Guidelines (HTML).
 
 ```
 assets/
-├── brand/     لوگوها، فاوآیکون و شیت‌های راهنمای برند (۱۸ فایل)
-├── pattern/   پترن بافت — تایل، فیلد کامل و نسخه طلایی روی سبز (۳ فایل)
-├── print/     اقلام چاپی با سایز واقعی میلی‌متر (۱۱ فایل)
-└── digital/   آواتارها و قالب‌های شبکه‌های اجتماعی و وب (۷ فایل)
-tools/
-└── generate_svg_assets.py   اسکریپت مولد — بازتولید کل بسته با یک دستور
+├── brand/     Logo family, sub-brands, favicon, guide sheets      (23 files)
+├── graphic/   Icon set, design tokens, photo direction, type system (4 files)
+├── pattern/   Warp-and-weft weave: tile, full field, gold on Cypress (3 files)
+├── print/     Packaging, corporate & shipping — real mm sizes      (24 files)
+└── digital/   Web/mobile artboards, social templates, avatars      (14 files)
+exports/       png/ (transparent, 1800px) · pdf/ (print proof renders, 220dpi)
+docs/          LOOMA_Brand_Guidelines_v1.0.html · PRODUCTION_AUDIT_v1.0.md
+tools/         generate_svg_assets.py (masters) · export_assets.py (PNG/PDF)
 ```
-
-بازتولید همه فایل‌ها:
 
 ```bash
-python3 tools/generate_svg_assets.py
+python3 tools/generate_svg_assets.py   # regenerate all 68 SVG masters
+python3 tools/export_assets.py         # PNG + PDF exports (needs resvg-py, Pillow, img2pdf)
 ```
 
-## قرارداد نام‌گذاری (اجباری)
+📖 **Brand Guidelines:** open `docs/LOOMA_Brand_Guidelines_v1.0.html`
+(13 chapters: logo, colour, typography, graphic language, photography,
+packaging, stationery, digital, labelling, architecture, misuse).
+
+## Naming convention (mandatory)
 
 ```
-LOOMA_[دسته]_[نام]_[نسخه]_[فرمت]
-مثال: LOOMA_Logo_Primary_Horizontal_v1.0_SVG
+LOOMA_[Category]_[Name]_v1.0.svg
+e.g. LOOMA_Logo_Primary_Horizontal_v1.0.svg · LOOMA_Label_Roll_A6_v1.0.svg
 ```
 
-هر تغییر رنگ/هندسه = افزایش نسخه؛ اصلاح جزئی = `v1.1`. هیچ فایلی بدون نسخه توزیع نمی‌شود.
+Geometry/colour change = version bump; minor fix = `v1.1`. No file ships unversioned.
 
-## توکن‌های برند (Phase 4 / 6.1)
+## Brand tokens
 
-| نام | HEX | کاربرد |
+| Token | Value | Use |
 |---|---|---|
-| Cypress Green | `#143632` | رنگ اصلی — پس‌زمینه تیره، دکمه اصلی |
-| Warm Ivory | `#F4EFE6` | پس‌زمینه اصلی |
-| Deep Charcoal | `#1A1D1C` | متن بدنه |
-| Stone Gray | `#626563` | لیبل و متادیتا |
-| Matte Gold | `#C49B4B` | فقط خطوط و آیکون — هرگز متن ریز |
+| Cypress Green | `#143632` | Primary — dark surfaces, main button |
+| Warm Ivory | `#F4EFE6` | Main background |
+| Deep Charcoal | `#1A1D1C` | Body text |
+| Stone Gray | `#626563` | Labels/metadata |
+| Matte Gold | `#C49B4B` | Lines/icons only — never small text |
 
-فونت‌ها: وزیرمتن (متن/بدنه، SIL OFL) · پیدا/دانا (نمایشی فارسی، **لایسنس تجاری لازم**) ·
-Plus Jakarta Sans (لاتین، SIL OFL) · IBM Plex Mono (کد کالا/لات/قیمت).
+Fonts: وزیرمتن body (SIL OFL) · پیدا/دانا display (**commercial licence required**) ·
+Plus Jakarta Sans Latin (SIL OFL) · IBM Plex Mono technical/SKU (SIL OFL).
+Fallbacks: Tahoma / Arial. Persian prose uses Persian digits; codes/prices use
+tabular Latin digits isolated with `dir=ltr`.
 
-## فهرست فایل‌ها
+## Inventory
 
-### `assets/brand/` — لوگو و راهنما
+### `assets/brand/` — logo family (23)
+Primary horizontal / stacked, bilingual RTL, FA-only & Latin-only wordmarks,
+reversed (ivory) horizontal & stacked, monogram L ×5 (Primary, Ivory, Gold =
+foil layer, Black, White), optical favicon 512, clearspace & min-size sheet,
+construction grid, misuse sheet (8 cases), colour palette sheet, type specimen,
+**sub-brand lockups** LOOMA Fabric / Living / Atelier / Trade + architecture sheet.
 
-| فایل | توضیح |
-|---|---|
-| `LOOMA_Logo_Primary_Horizontal_v1.0.svg` | لوگوی افقی اصلی (مونوگرام + LOOMA)، پس‌زمینه شفاف |
-| `LOOMA_Logo_Primary_Stacked_v1.0.svg` | لوگوی عمودی (چیدمان وسط‌چین) |
-| `LOOMA_Logo_Bilingual_Horizontal_v1.0.svg` | نسخه دوزبانه RTL — مونوگرام راست، «لوما» + LOOMA TEXTILES |
-| `LOOMA_Logo_Reversed_Horizontal_v1.0.svg` | نسخه معکوس عاجی برای پس‌زمینه تیره |
-| `LOOMA_Logo_Stacked_Reversed_v1.0.svg` | نسخه معکوس عمودی |
-| `LOOMA_Logo_Wordmark_LOOMA_v1.0.svg` | وردمارک لاتین تنها |
-| `LOOMA_Logo_Wordmark_FA_v1.0.svg` | وردمارک فارسی تنها |
-| `LOOMA_Logo_Monogram_L_{Primary,Ivory,Gold,Black,White}_v1.0.svg` | مونوگرام L در ۵ رنگ (طلایی = آماده فویل) |
-| `LOOMA_Favicon_v1.0.svg` | فاوآیکون ۵۱۲px روی مربع سبز سرو گرد — از این فایل سایزهای ۱۶ تا ۵۱۲ خروجی بگیرید |
-| `LOOMA_Logo_Clearspace_and_MinSize_v1.0.svg` | شیت فضای امن (x) و حداقل اندازه چاپ/دیجیتال |
-| `LOOMA_Logo_Construction_v1.0.svg` | شبکه ساخت هندسه مونوگرام (واحد u) |
-| `LOOMA_Logo_Misuse_v1.0.svg` | ۸ مورد استفاده ممنوع لوگو |
-| `LOOMA_Brand_Color_Palette_v1.0.svg` | شیت پالت رنگ HEX/RGB/CMYK |
-| `LOOMA_Brand_Type_Specimen_v1.0.svg` | نمونه تایپوگرافی دوزبانه |
+### `assets/graphic/` — design system (4)
+Technical icon set (12 icons: width, GSM, composition, lot, colour, quantity,
+swatch, QC, care, SKU, shipping, QR) · design tokens (4px spacing, radius
+4/8/10/12, 12-col grid) · photography direction & cropping rules ·
+typography system table (weights, line-heights, fallbacks, licensing).
 
-### `assets/pattern/` — پترن بافت
+### `assets/pattern/` (3)
+Weave tile 240×240 seamless · full field 1200×800 · gold-on-Cypress.
 
-| فایل | توضیح |
-|---|---|
-| `LOOMA_Pattern_Weave_Tile_v1.0.svg` | تایل بدون‌درز ۲۴۰×۲۴۰ (بافت سبدی، قابل تکرار) |
-| `LOOMA_Pattern_Weave_Full_v1.0.svg` | فیلد کامل ۱۲۰۰×۸۰۰ روی عاجی گرم |
-| `LOOMA_Pattern_Weave_GoldOnCypress_v1.0.svg` | نسخه طلایی روی سبز سرو (بسته‌بندی پریمیوم) |
+### `assets/print/` — real mm trim sizes, viewBox = mm × 10 (24)
+Roll label A6 148×105 · hang tag F/B 55×90 · scarf sleeve 340×130 ·
+paper bag front 320×400 · **sample envelope 240×180 · swatch card A5 ·
+B2B sample folder 480×320 flat · sample box dieline · carton dieline ·
+shipping sticker 100×150 · packing slip A5 · thank-you card F/B A6** ·
+business card F/B 85×55 · letterhead A4 · envelope DL ·
+**proforma invoice A4 (RTL) · official quotation A4 (tier pricing) ·
+product specification sheet A4 · company profile cover ·
+wholesale catalog cover 297×210** · exhibition banner 3000×1000.
 
-### `assets/print/` — اقلام چاپی (سایز واقعی mm؛ viewBox = میلی‌متر × ۱۰)
+### `assets/digital/` (14)
+Instagram avatar 1080² · WhatsApp avatar 640² · LinkedIn profile 400² ·
+LinkedIn cover 1128×191 (12% pattern) · Instagram post 1080² (4:5 image area) ·
+Instagram story 1080×1920 · OG image 1200×630 ·
+**web header 1440×120 · homepage hero 1440×760 · product card 500×680 ·
+desktop PDP 1440×980 · mobile header 390×200 · mobile PDP 390×844 ·
+digital catalog cover 1080×1350**.
 
-| فایل | سایز | توضیح |
-|---|---|---|
-| `LOOMA_Label_Roll_A6_v1.0.svg` | ۱۴۸×۱۰۵mm | لیبل طاقه A6 — شناسنامه محصول: کد، جنس، عرض، لات، QR و بارکد |
-| `LOOMA_Tag_Product_Front_v1.0.svg` | ۵۵×۹۰mm | تگ محصول جلو (ناحیه مونوگرام = فویل طلایی) |
-| `LOOMA_Tag_Product_Back_v1.0.svg` | ۵۵×۹۰mm | تگ محصول پشت — جدول شناسنامه و QR |
-| `LOOMA_Packaging_ScarfSleeve_v1.0.svg` | ۳۴۰×۱۳۰mm | کمربند/اسلیو بسته‌بندی روسری ژاکارد (خط‌چین = خط تا) |
-| `LOOMA_Packaging_PaperBag_Front_v1.0.svg` | ۳۲۰×۴۰۰mm | نمای جلوی ساک دستی (المان‌های قرمز data-guide هستند و باید در پری‌پرس حذف شوند) |
-| `LOOMA_Stationery_BusinessCard_Front_v1.0.svg` | ۸۵×۵۵mm | کارت ویزیت رو (جلو) |
-| `LOOMA_Stationery_BusinessCard_Back_v1.0.svg` | ۸۵×۵۵mm | کارت ویزیت پشت — سبز سرو |
-| `LOOMA_Stationery_Letterhead_A4_v1.0.svg` | A4 | سربرگ نامه + واترمارک مونوگرام ۵٪ |
-| `LOOMA_Stationery_Envelope_DL_v1.0.svg` | ۲۲۰×۱۱۰mm | پاکت DL |
-| `LOOMA_Invoice_Proforma_A4_v1.0.svg` | A4 | **پیش‌فاکتور فارسی RTL** — جدول اقلام، جمع‌ها، شرایط و محل مهر/امضا |
-| `LOOMA_Exhibition_Banner_v1.0.svg` | ۳۰۰۰×۱۰۰۰mm | بنر پس‌زمینه غرفه نمایشگاهی ۳×۱ متر |
+### `exports/`
+`png/` — transparent PNGs (1800px) for all brand/graphic/pattern/digital SVGs.
+`pdf/` — print items as 220dpi proof PDFs at exact trim size (A4 = 595×842pt).
 
-### `assets/digital/` — دیجیتال و شبکه اجتماعی
+## ⚠️ Before industrial print (see docs/PRODUCTION_AUDIT_v1.0.md)
 
-| فایل | سایز | توضیح |
-|---|---|---|
-| `LOOMA_Social_Instagram_Avatar_v1.0.svg` | ۱۰۸۰×۱۰۸۰ | آواتار اینستاگرام (امن برای کراپ دایره‌ای) |
-| `LOOMA_Social_WhatsApp_Avatar_v1.0.svg` | ۶۴۰×۶۴۰ | تصویر پروفایل واتساپ بیزینس |
-| `LOOMA_Social_LinkedIn_Profile_v1.0.svg` | ۴۰۰×۴۰۰ | لوگوی صفحه شرکت لینکدین |
-| `LOOMA_Social_LinkedIn_Cover_v1.0.svg` | ۱۱۲۸×۱۹۱ | کاور لینکدین — پترن با شفافیت ۱۲٪ سمت چپ (فاز ۶.۵) |
-| `LOOMA_Social_Instagram_Post_Template_v1.0.svg` | ۱۰۸۰×۱۰۸۰ | قالب پست محصول — ناحیه تصویر ۴:۵ + نوار کپشن سبز سرو + کد کالا |
-| `LOOMA_Social_Instagram_Story_Template_v1.0.svg` | ۱۰۸۰×۱۹۲۰ | قالب استوری — کارت رسانه + دکمه طلایی CTA |
-| `LOOMA_Web_OG_Image_v1.0.svg` | ۱۲۰۰×۶۳۰ | تصویر Open Graph برای اشتراک‌گذاری وب |
+1. **Licence Peyda/Dana**, install, convert text to outlines, re-export.
+2. **Replace all sample data** (`LM-FB-2418`, `[PLACEHOLDER]`, `[000,000]`) and
+   generate **real scannable QR/barcodes** (current ones are visual mocks).
+3. **Prepress:** CMYK conversion, +3mm bleed, foil as SpotGold separation —
+   PDFs in `exports/pdf/` are proof renders of the vector masters, not prepress.
+4. **Physical proof** on real stock (label film, tag board, sleeve/folder/box
+   board, carton) before any production run.
+5. Shoot real product photography per the art-direction sheet (templates use
+   the weave pattern as placeholder art).
 
-## ⚠️ چک‌لیست پیش از چاپ و انتشار
-
-1. **داده‌های نمونه را جایگزین کنید:** کد `LM-FB-2418`، لات `L-1404-07`، نام
-   «کرپ مانتویی» و مقادیر `[PLACEHOLDER]` / `[000,000]` صرفاً نمونه قالب‌اند.
-2. **QR و بارکد واقعی بسازید:** QRهای ترسیم‌شده در لیبل و تگ صرفاً ماکت بصری‌اند و
-   **قابل اسکن نیستند** — کد واقعی صفحه محصول را جایگزین کنید.
-3. **فونت‌ها:** لایسنس تجاری پیدا/دانا را خریداری و بایگانی کنید؛ پیش از ارسال به
-   چاپخانه، متن همه فایل‌های چاپی را به **Outline** تبدیل کنید.
-4. **رنگ چاپ:** فایل‌ها RGB هستند. تبدیل CMYK و پروف چاپ فیزیکی روی متریال واقعی
-   (مقوا، لیبل PP، فویل) الزامی است؛ **۳mm بلید** در پری‌پرس اضافه شود.
-5. **فویل:** برای چاپ طلایی از `LOOMA_Logo_Monogram_L_Gold` به‌عنوان لایه Spot استفاده کنید.
-6. **لوگوهای شفاف** (Primary/Reversed/Monogram) پس‌زمینه ندارند — روی سطح درست بنشانید؛
-   نسخه Ivory/White فقط روی پس‌زمینه تیره خوانا است.
-7. **ساین‌آف نهایی:** هیچ `[PLACEHOLDER]` در فایل چاپی نهایی باقی نماند (چک‌لیست فاز ۸).
-
----
-*تولیدشده با `tools/generate_svg_assets.py` — هر تغییر در هندسه مونوگرام یا توکن‌ها را
-در اسکریپت اعمال و کل بسته را بازتولید کنید تا نسخه‌ها یکدست بمانند.*
+Sign-off checklist: `docs/PRODUCTION_AUDIT_v1.0.md` §4.
