@@ -39,9 +39,9 @@ WA = "#9A6315"
 ER = "#A62C2B"
 
 FA_D = "'Peyda','Dana','Vazirmatn',Tahoma,sans-serif"
-FA_B = "'Vazirmatn',Tahoma,sans-serif"
-LT_D = "'Plus Jakarta Sans','Vazirmatn',Arial,sans-serif"
-MONO_F = "'IBM Plex Mono','Courier New',monospace"
+FA_B = "'Peyda','Dana','Vazirmatn',Tahoma,sans-serif"
+LT_D = "'Plus Jakarta Sans','Peyda','Dana','Vazirmatn',Arial,sans-serif"
+MONO_F = "'IBM Plex Mono','Peyda','Courier New',monospace"
 
 # Monogram "L" — optical construction, 100x100 space (approved geometry)
 MONO = [(11, 9, 10, 48), (11, 61, 16, 10), (11, 75, 10, 16),
@@ -350,13 +350,13 @@ add(f"{B}/LOOMA_Brand_Color_Palette_{VER}.svg",
 
 add(f"{B}/LOOMA_Brand_Type_Specimen_{VER}.svg",
     head(1240, 1040, "LOOMA typography specimen",
-         "Peyda/Dana display, Vazirmatn body (SIL OFL), Plus Jakarta Sans Latin (SIL OFL), "
+         "Peyda/Dana for all Persian text (commercial licence required), Vazirmatn fallback (SIL OFL), Plus Jakarta Sans Latin (SIL OFL), "
          "IBM Plex Mono for SKUs. Commercial licences for Peyda/Dana must be purchased and archived.")
     + f'<rect width="1240" height="1040" fill="{WH}"/>'
     + txt(1190, 66, 42, "تایپوگرافی دوزبانه", CY, FA_D, "end", 700)
     + txt(1160, 190, 64, "لوما — پیش از دوخت، دقیق انتخاب کن", CY, FA_D, "end", 700)
     + txt(1160, 245, 27, "FA Display — Peyda / Dana (لایسنس تجاری لازم)", GD, LT_D, "end", 600)
-    + txt(1160, 360, 44, "وزیرمتن — متن بدنه فارسی و شناسنامه فنی محصول", CH, FA_B, "end")
+    + txt(1160, 360, 44, "پیدا — متن بدنه فارسی و شناسنامه فنی محصول", CH, FA_B, "end")
     + txt(1160, 420, 34, "پارچه متری و طاقه‌ای · روسری ژاکارد · تأمین عمده و سفارش تولید اختصاصی", ST, FA_B, "end")
     + txt(1160, 470, 30, "۱۲۳۴۵۶۷۸۹۰ — اعداد فارسی در متن، اعداد لاتین جدولی در قیمت", ST, FA_B, "end")
     + f'<line x1="80" y1="520" x2="1160" y2="520" stroke="{HL}"/>'
@@ -897,11 +897,11 @@ add(f"{G}/LOOMA_Photography_Direction_{VER}.svg",
 _type_rows = [
     ("نمایشی فارسی", "Peyda / Dana — Bold", "پیش از دوخت، دقیق انتخاب کن", FA_D, 700, 33),
     ("تیتر ۱", "Peyda / Dana — Bold", "پارچه مانتویی کرپ", FA_D, 700, 38),
-    ("تیتر ۲", "Vazirmatn — Bold", "شناسنامه فنی محصول", FA_B, 700, 32),
-    ("بدنه", "Vazirmatn — Regular · LH 1.9", "تأمین پارچه متری و طاقه‌ای با کد ثابت", FA_B, 400, 21),
-    ("توضیحی", "Vazirmatn — Regular · Stone Gray", "اختلاف لات محتمل است؛ پیش از برش تأیید کنید", FA_B, 400, 20),
+    ("تیتر ۲", "Peyda / Dana — Bold", "شناسنامه فنی محصول", FA_B, 700, 32),
+    ("بدنه", "Peyda / Dana — Regular · LH 1.9", "تأمین پارچه متری و طاقه‌ای با کد ثابت", FA_B, 400, 21),
+    ("توضیحی", "Peyda / Dana — Regular · Stone Gray", "اختلاف لات محتمل است؛ پیش از برش تأیید کنید", FA_B, 400, 20),
     ("فنی / داده", "IBM Plex Mono — Medium", "LM-FB-2418 · LOT L-1404-07", MONO_F, 500, 27),
-    ("قیمت و عدد", "Vazirmatn Bold + ارقام جدولی", "۱٬۲۵۰٬۰۰۰ تومان", FA_B, 700, 32),
+    ("قیمت و عدد", "Peyda Bold + ارقام جدولی", "۱٬۲۵۰٬۰۰۰ تومان", FA_B, 700, 32),
 ]
 _type_body = txt(1190, 70, 44, "سیستم تایپوگرافی دوزبانه", CY, FA_D, "end", 700)
 _ty = 120
@@ -921,7 +921,7 @@ for _lab, _font_desc, _sample, _sf, _sw, _ss in _type_rows:
     _ty += 92
 add(f"{G}/LOOMA_Brand_Type_System_{VER}.svg",
     head(1240, _ty + 240, "LOOMA typography system — Persian RTL and Latin LTR",
-         "Display: Peyda/Dana (commercial licence required). Body/headings: Vazirmatn (SIL OFL). "
+         "All Persian text: Peyda/Dana (commercial licence required); Vazirmatn (SIL OFL) is the fallback substitute. "
          "Latin display: Plus Jakarta Sans (SIL OFL). Technical/pricesetting: IBM Plex Mono (SIL OFL). "
          "Fallbacks: Tahoma, Arial, sans-serif. Persian digits in prose; tabular Latin digits in codes/prices (dir=ltr).")
     + f'<rect width="1240" height="{_ty+240}" fill="{WH}"/>'
@@ -929,7 +929,7 @@ add(f"{G}/LOOMA_Brand_Type_System_{VER}.svg",
     + f'<rect x="60" y="{_ty+30}" width="1120" height="4" fill="{GD}"/>'
     + txt(1180, _ty + 95, 27, "بدنه فارسی: ارتفاع خط ۱٫۹ · تیتر لاتین: فاصله حروف مثبت ۱۰ تا ۳۰", CH, FA_B, "end")
     + txt(1180, _ty + 145, 27, "فونت جایگزین سیستم: Tahoma و Arial — در چاپ نهایی Outline شوند", CH, FA_B, "end")
-    + txt(1180, _ty + 195, 27, "وزیرمتن و Plus Jakarta Sans آزادند (SIL OFL)؛ پیدا/دانا نیازمند لایسنس تجاری", WA, FA_B, "end", 600))
+    + txt(1180, _ty + 195, 27, "پیدا/دانا فونت اصلی فارسی (لایسنس تجاری)؛ وزیرمتن و Plus Jakarta Sans آزادند (SIL OFL)", WA, FA_B, "end", 600))
 
 
 # ══ PHASE 2 — PACKAGING ADDITIONS (samples & shipping) ═══════════════════════

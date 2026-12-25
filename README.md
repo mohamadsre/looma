@@ -48,7 +48,7 @@ Geometry/colour change = version bump; minor fix = `v1.1`. No file ships unversi
 | Stone Gray | `#626563` | Labels/metadata |
 | Matte Gold | `#C49B4B` | Lines/icons only — never small text |
 
-Fonts: وزیرمتن body (SIL OFL) · پیدا/دانا display (**commercial licence required**) ·
+Fonts: **پیدا/دانا for all Persian text** (**commercial licence required**; Vazirmatn SIL OFL fallback) ·
 Plus Jakarta Sans Latin (SIL OFL) · IBM Plex Mono technical/SKU (SIL OFL).
 Fallbacks: Tahoma / Arial. Persian prose uses Persian digits; codes/prices use
 tabular Latin digits isolated with `dir=ltr`.
