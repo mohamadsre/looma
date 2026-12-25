@@ -1,0 +1,138 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { getDb } from '@/db/client';
+import { addNoteAction, setClassificationAction } from '../../actions';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Heading, Text } from '@/components/ui/typography';
+import { formatDateFa, formatDateTimeFa, formatNumber, formatToman } from '@/lib/format';
+import { getAdminCustomer } from '@/modules/admin/service';
+import {
+  CUSTOMER_TYPE_LABELS_FA,
+  CUSTOMER_TYPES,
+  WHOLESALE_STATUS_LABELS_FA,
+  type WholesaleStatus,
+} from '@/modules/customers/types';
+
+export const dynamic = 'force-dynamic';
+
+const inputClass =
+  'h-11 w-full rounded-lg border border-hairline bg-white px-3 text-charcoal focus:border-gold focus:outline-none';
+const labelClass = 'mb-1.5 block text-sm font-bold text-charcoal';
+
+export default async function AdminCustomerDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const db = await getDb();
+  const detail = await getAdminCustomer(db, id);
+  if (!detail) notFound();
+  const { customer: c, user, orders, notes } = detail;
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center gap-3">
+        <Heading as="h2">{user?.name ?? 'مشتری'}</Heading>
+        <Badge tone="neutral">{CUSTOMER_TYPE_LABELS_FA[c.type as keyof typeof CUSTOMER_TYPE_LABELS_FA] ?? c.type}</Badge>
+        {c.wholesaleStatus !== 'none' && (
+          <Badge tone={c.wholesaleStatus === 'approved' ? 'success' : 'demo'}>
+            {WHOLESALE_STATUS_LABELS_FA[c.wholesaleStatus as WholesaleStatus] ?? c.wholesaleStatus}
+          </Badge>
+        )}
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section aria-label="طبقه‌بندی مشتری" className="rounded-xl border border-hairline bg-white p-6">
+          <Heading as="h3">طبقه‌بندی و دسترسی عمده</Heading>
+          <Text tone="muted" className="mt-2 text-sm leading-7">
+            تغییر نوع مشتری یا وضعیت عمده با ثبت در Audit Log انجام می‌شود و قیمت‌های هر پلکان بلافاصله بر اساس وضعیت جدید محاسبه خواهند شد.
+          </Text>
+          <form action={setClassificationAction} className="mt-5 grid gap-4 sm:grid-cols-2">
+            <input type="hidden" name="customerId" value={c.id} />
+            <div>
+              <label htmlFor="type" className={labelClass}>نوع مشتری</label>
+              <select id="type" name="type" defaultValue={c.type} className={inputClass}>
+                {CUSTOMER_TYPES.map((t) => (
+                  <option key={t} value={t}>{CUSTOMER_TYPE_LABELS_FA[t]}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="wholesaleStatus" className={labelClass}>وضعیت عمده</label>
+              <select id="wholesaleStatus" name="wholesaleStatus" defaultValue={c.wholesaleStatus} className={inputClass}>
+                {(Object.keys(WHOLESALE_STATUS_LABELS_FA) as WholesaleStatus[]).map((s) => (
+                  <option key={s} value={s}>{WHOLESALE_STATUS_LABELS_FA[s]}</option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <Button type="submit">ثبت تغییرات</Button>
+            </div>
+          </form>
+          <dl className="mt-6 grid gap-3 border-t border-hairline pt-5 text-sm sm:grid-cols-2">
+            <div><dt className="font-bold text-stone">موبایل</dt><dd className="mt-1 font-mono ltr-id">{user?.phone ?? '—'}</dd></div>
+            <div><dt className="font-bold text-stone">شهر</dt><dd className="mt-1">{c.city ?? '—'}</dd></div>
+            <div><dt className="font-bold text-stone">کسب‌وکار</dt><dd className="mt-1">{c.businessName ?? '—'}</dd></div>
+            <div><dt className="font-bold text-stone">مسئول خرید</dt><dd className="mt-1">{c.contactPerson ?? '—'}</dd></div>
+            <div><dt className="font-bold text-stone">نوع فعالیت</dt><dd className="mt-1">{c.activityType ?? '—'}</dd></div>
+            <div><dt className="font-bold text-stone">حجم خرید تقریبی</dt><dd className="mt-1">{c.approxMonthlyVolume ?? '—'}</dd></div>
+            <div className="sm:col-span-2"><dt className="font-bold text-stone">محصولات موردنیاز</dt><dd className="mt-1">{c.productInterests ?? '—'}</dd></div>
+            {c.businessDescription && (
+              <div className="sm:col-span-2"><dt className="font-bold text-stone">توضیحات کسب‌وکار</dt><dd className="mt-1 leading-7">{c.businessDescription}</dd></div>
+            )}
+          </dl>
+        </section>
+
+        <section aria-label="یادداشت داخلی" className="rounded-xl border border-hairline bg-white p-6">
+          <Heading as="h3">یادداشت داخلی فروش</Heading>
+          <form action={addNoteAction} className="mt-4">
+            <input type="hidden" name="customerId" value={c.id} />
+            <label htmlFor="note" className={labelClass}>یادداشت جدید</label>
+            <textarea id="note" name="note" required rows={3} className={`${inputClass} h-auto py-3`} />
+            <div className="mt-3"><Button type="submit" size="sm" variant="outline">ثبت یادداشت</Button></div>
+          </form>
+          {notes.length === 0 ? (
+            <Text tone="muted" className="mt-4 text-sm">یادداشتی ثبت نشده است.</Text>
+          ) : (
+            <ul className="mt-5 space-y-3">
+              {notes.map((n) => (
+                <li key={n.id} className="rounded-lg bg-ivory p-3 text-sm leading-7">
+                  {n.note}
+                  <span className="block text-xs text-stone">{formatDateTimeFa(n.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <section aria-label="سفارش‌های مشتری" className="overflow-hidden rounded-xl border border-hairline bg-white">
+        <div className="border-b border-hairline bg-ivory px-5 py-3">
+          <Heading as="h3">سفارش‌های اخیر مشتری ({formatNumber(orders.length)})</Heading>
+        </div>
+        {orders.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-stone">سفارشی ثبت نشده است.</p>
+        ) : (
+          <ul className="divide-y divide-hairline">
+            {orders.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
+                <span>
+                  <Link href={`/account/orders/${o.id}`} className="font-mono font-bold text-charcoal hover:text-cypress ltr-id">
+                    {o.id.slice(0, 8)}
+                  </Link>{' '}
+                  <span className="text-stone">{formatDateFa(o.createdAt)}</span>
+                </span>
+                <span className="flex items-center gap-2">
+                  <Badge tone="neutral">{o.status}</Badge>
+                  <strong className="text-cypress">{formatToman(o.totalToman)}</strong>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
