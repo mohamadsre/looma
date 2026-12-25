@@ -106,3 +106,10 @@ digital catalog cover 1080×1350**.
    the weave pattern as placeholder art).
 
 Sign-off checklist: `docs/PRODUCTION_AUDIT_v1.0.md` §4.
+
+---
+
+## Phase 3 — E-commerce platform (in progress)
+
+- `docs/PHASE3_AUDIT_AND_IMPLEMENTATION_PLAN.md` — repository audit, architecture, phased roadmap (Phases B–J).
+- `apps/web/` — Next.js modular-monolith application. **Phase B** (foundation) adds the RTL Persian shell, approved brand-token design system, header/footer and UI primitives. Vazirmatn (SIL OFL) is the served Persian font per Decision D2; Peyda remains in design sources only until its webfont licence is obtained.
