@@ -5,7 +5,7 @@ import type { CatalogProduct } from '@/modules/catalog/service';
 import { cn } from '@/lib/cn';
 import { DownloadIcon } from '@/components/ui/icons';
 import { ProductCard } from './product-card';
-import { ShopFilters, type ShopFilterParams } from './shop-filters';
+import { ShopFilters, type ShopFilterFacets, type ShopFilterParams } from './shop-filters';
 
 type ShopSectionProps = {
   items: CatalogProduct[];
@@ -14,7 +14,7 @@ type ShopSectionProps = {
   pageSize: number;
   action: string;
   params: ShopFilterParams & { page?: string };
-  facets: { compositions: string[]; colors: string[]; patterns: string[] };
+  facets: ShopFilterFacets;
   title: string;
   subtitle?: string;
   pdfHref?: string;
@@ -46,7 +46,7 @@ export function ShopSection({ items, total, page, pageSize, action, params, face
         <div className="mt-4">
           <a href={pdfHref} download className="inline-flex items-center gap-2 rounded-lg border border-cypress/40 bg-white px-4 py-2 text-sm font-bold text-cypress transition-colors hover:border-gold hover:bg-ivory">
             <DownloadIcon className="h-4 w-4" />
-            دانلود کاتالوگ پارچه (PDF)
+            دانلود کاتالوگ دسته (PDF)
           </a>
         </div>
       )}

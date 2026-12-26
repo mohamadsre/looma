@@ -1,4 +1,4 @@
-import type { CatalogFilters } from '@/modules/catalog/service';
+import { PRICE_BUCKETS, type CatalogFilters } from '@/modules/catalog/service';
 import type { SellingUnit } from '@/modules/catalog/types';
 import type { ShopFilterParams } from '@/components/catalog/shop-filters';
 
@@ -32,10 +32,14 @@ export function parseShopParams(raw: Raw): {
 
   const params: ShopFilterParams & { page?: string } = {
     q: str(raw, 'q'),
+    category: str(raw, 'category'),
     composition: str(raw, 'composition'),
     width: str(raw, 'width'),
     color: str(raw, 'color'),
     pattern: str(raw, 'pattern'),
+    size: str(raw, 'size'),
+    season: str(raw, 'season'),
+    price: str(raw, 'price'),
     availability: str(raw, 'availability'),
     unit: unit ?? undefined,
     sample: str(raw, 'sample'),
@@ -45,19 +49,26 @@ export function parseShopParams(raw: Raw): {
     page: String(page),
   };
 
+  // Price-range bucket takes precedence; raw min/max params stay supported.
+  const bucket = PRICE_BUCKETS.find((b) => b.key === params.price);
+  const minPriceToman = bucket ? bucket.min : intOrNull(params.minPrice);
+  const maxPriceToman = bucket ? (bucket.max != null ? bucket.max - 1 : null) : intOrNull(params.maxPrice);
+
   return {
     params,
     filters: {
       query: params.q ?? undefined,
       composition: params.composition ?? undefined,
       widthCm: intOrNull(params.width),
-      colorFa: params.color ?? undefined,
+      colorName: params.color ?? undefined,
       pattern: params.pattern ?? undefined,
+      sizeFa: params.size ?? undefined,
+      seasonFa: params.season ?? undefined,
       availability: params.availability ?? undefined,
       unit,
       sampleOnly: params.sample === '1',
-      minPriceToman: intOrNull(params.minPrice),
-      maxPriceToman: intOrNull(params.maxPrice),
+      minPriceToman,
+      maxPriceToman,
       sort,
       page,
     },

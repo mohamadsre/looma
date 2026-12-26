@@ -5,10 +5,14 @@ import { AVAILABILITY_LABELS_FA } from '@/modules/inventory/types';
 
 export type ShopFilterParams = {
   q?: string;
+  category?: string;
   composition?: string;
   width?: string;
   color?: string;
   pattern?: string;
+  size?: string;
+  season?: string;
+  price?: string;
   availability?: string;
   unit?: string;
   sample?: string;
@@ -17,11 +21,16 @@ export type ShopFilterParams = {
   sort?: string;
 };
 
-type Facets = {
+/** Facet values fed by real DB data; empty facets are hidden by the UI. */
+export type ShopFilterFacets = {
   compositions: string[];
   colors: string[];
   patterns: string[];
   widths?: number[];
+  sizes?: string[];
+  seasons?: string[];
+  priceBuckets?: { key: string; label: string }[];
+  productTypes?: { slug: string; nameFa: string }[];
 };
 
 const selectClass =
@@ -67,7 +76,7 @@ export function ShopFilters({
 }: {
   action: string;
   params: ShopFilterParams;
-  facets: Facets;
+  facets: ShopFilterFacets;
 }) {
   return (
     <form action={action} method="get" className="rounded-xl border border-hairline bg-white p-5">
@@ -91,18 +100,30 @@ export function ShopFilters({
           />
         </div>
 
-        <FilterSelect
-          label="ترکیب الیاف"
-          name="composition"
-          value={params.composition}
-          options={facets.compositions.map((v) => ({ value: v, label: v }))}
-        />
-        <FilterSelect
-          label="رنگ"
-          name="color"
-          value={params.color}
-          options={facets.colors.map((v) => ({ value: v, label: v }))}
-        />
+        {(facets.productTypes?.length ?? 0) > 0 && (
+          <FilterSelect
+            label="نوع محصول"
+            name="category"
+            value={params.category}
+            options={(facets.productTypes ?? []).map((t) => ({ value: t.slug, label: t.nameFa }))}
+          />
+        )}
+        {facets.compositions.length > 0 && (
+          <FilterSelect
+            label="جنس پارچه"
+            name="composition"
+            value={params.composition}
+            options={facets.compositions.map((v) => ({ value: v, label: v }))}
+          />
+        )}
+        {facets.colors.length > 0 && (
+          <FilterSelect
+            label="رنگ"
+            name="color"
+            value={params.color}
+            options={facets.colors.map((v) => ({ value: v, label: v }))}
+          />
+        )}
         {(facets.widths?.length ?? 0) > 0 && (
           <FilterSelect
             label="عرض پارچه (سانتی‌متر)"
@@ -111,12 +132,30 @@ export function ShopFilters({
             options={(facets.widths ?? []).map((v) => ({ value: String(v), label: `${v.toLocaleString('fa-IR')} سانتی‌متر` }))}
           />
         )}
-        <FilterSelect
-          label="طرح / بافت"
-          name="pattern"
-          value={params.pattern}
-          options={facets.patterns.map((v) => ({ value: v, label: v }))}
-        />
+        {facets.patterns.length > 0 && (
+          <FilterSelect
+            label="طرح"
+            name="pattern"
+            value={params.pattern}
+            options={facets.patterns.map((v) => ({ value: v, label: v }))}
+          />
+        )}
+        {(facets.sizes?.length ?? 0) > 0 && (
+          <FilterSelect
+            label="ابعاد و قواره"
+            name="size"
+            value={params.size}
+            options={(facets.sizes ?? []).map((v) => ({ value: v, label: v }))}
+          />
+        )}
+        {(facets.seasons?.length ?? 0) > 0 && (
+          <FilterSelect
+            label="فصل استفاده"
+            name="season"
+            value={params.season}
+            options={(facets.seasons ?? []).map((v) => ({ value: v, label: v }))}
+          />
+        )}
         <FilterSelect
           label="وضعیت موجودی"
           name="availability"
@@ -133,36 +172,14 @@ export function ShopFilters({
           }))}
         />
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="filter-minPrice" className={labelClass}>
-              کمینه قیمت (تومان)
-            </label>
-            <input
-              id="filter-minPrice"
-              name="minPrice"
-              type="number"
-              min={0}
-              step={1000}
-              defaultValue={params.minPrice ?? ''}
-              className={selectClass}
-            />
-          </div>
-          <div>
-            <label htmlFor="filter-maxPrice" className={labelClass}>
-              بیشینه قیمت (تومان)
-            </label>
-            <input
-              id="filter-maxPrice"
-              name="maxPrice"
-              type="number"
-              min={0}
-              step={1000}
-              defaultValue={params.maxPrice ?? ''}
-              className={selectClass}
-            />
-          </div>
-        </div>
+        {(facets.priceBuckets?.length ?? 0) > 0 && (
+          <FilterSelect
+            label="محدوده قیمت"
+            name="price"
+            value={params.price}
+            options={(facets.priceBuckets ?? []).map((b) => ({ value: b.key, label: b.label }))}
+          />
+        )}
 
         <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-charcoal">
           <input

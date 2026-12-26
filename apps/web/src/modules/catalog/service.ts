@@ -30,6 +30,12 @@ export type CatalogFilters = {
   composition?: string | null;
   widthCm?: number | null;
   colorFa?: string | null;
+  /** Matches product colorFa OR any active variant name (color facet). */
+  colorName?: string | null;
+  /** قواره / ابعاد (free-text facet, e.g. «۹۰×۹۰»). */
+  sizeFa?: string | null;
+  /** فصل استفاده. */
+  seasonFa?: string | null;
   pattern?: string | null;
   availability?: string | null;
   sampleOnly?: boolean;
@@ -132,6 +138,13 @@ export async function listProducts(
   if (filters.composition) conditions.push(eq(products.composition, filters.composition));
   if (filters.widthCm != null) conditions.push(eq(products.widthCm, filters.widthCm));
   if (filters.colorFa) conditions.push(eq(products.colorFa, filters.colorFa));
+  if (filters.colorName) {
+    conditions.push(
+      sql`(${products.colorFa} = ${filters.colorName} OR EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = ${products.id} AND pv.is_active = true AND pv.name_fa = ${filters.colorName}))`,
+    );
+  }
+  if (filters.sizeFa) conditions.push(eq(products.sizeFa, filters.sizeFa));
+  if (filters.seasonFa) conditions.push(eq(products.seasonFa, filters.seasonFa));
   if (filters.pattern) conditions.push(eq(products.pattern, filters.pattern));
   if (filters.sampleOnly) conditions.push(eq(products.sampleAvailable, true));
   if (filters.unit) {
@@ -170,33 +183,89 @@ export async function listProducts(
   return { items: items.slice(start, start + pageSize), total, page, pageSize };
 }
 
-/** Distinct facet values present in active products (category-relevant filters). */
-export async function getFacetValues(db: Db) {
-  const rows: {
-    composition: string | null;
-    colorFa: string | null;
-    pattern: string | null;
-    weaveType: string | null;
-    widthCm: number | null;
-  }[] = await db
+/** Retail-from price buckets for the shop price-range filter (bounds in Toman). */
+export type PriceBucket = { key: string; label: string; min: number; max: number | null };
+export const PRICE_BUCKETS: PriceBucket[] = [
+  { key: 'lt500k', label: 'کمتر از ۵۰۰ هزار تومان', min: 0, max: 500000 },
+  { key: '500k1m', label: '۵۰۰ هزار تا ۱ میلیون تومان', min: 500000, max: 1000000 },
+  { key: '1m2m', label: '۱ تا ۲ میلیون تومان', min: 1000000, max: 2000000 },
+  { key: 'gt2m', label: 'بیش از ۲ میلیون تومان', min: 2000000, max: null },
+];
+
+/**
+ * Distinct facet values present in active products — optionally scoped to a
+ * category subtree. Empty facets (no products) are returned empty so the UI
+ * can hide them (MVP Phase 3: filters fed by real DB values only).
+ */
+export async function getFacetValues(db: Db, categoryId?: string | null) {
+  const conditions = [eq(products.status, 'active')];
+  if (categoryId) {
+    const all = await getCategories(db);
+    conditions.push(inArray(products.categoryId, descendantIds(all, categoryId)));
+  }
+  const rows = await db
     .select({
+      id: products.id,
+      categoryId: products.categoryId,
       composition: products.composition,
       colorFa: products.colorFa,
       pattern: products.pattern,
       weaveType: products.weaveType,
       widthCm: products.widthCm,
+      sizeFa: products.sizeFa,
+      seasonFa: products.seasonFa,
     })
     .from(products)
-    .where(eq(products.status, 'active'));
-  const uniq = (vals: (string | null)[]) => [...new Set(vals.filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b, 'fa'));
+    .where(and(...conditions));
+  const ids = rows.map((r) => r.id);
+  const variantRows = ids.length
+    ? await db
+        .select({ nameFa: productVariants.nameFa })
+        .from(productVariants)
+        .where(and(inArray(productVariants.productId, ids), eq(productVariants.isActive, true)))
+    : [];
+  const tierRows = ids.length
+    ? await db
+        .select()
+        .from(priceTiers)
+        .where(and(inArray(priceTiers.productId, ids), eq(priceTiers.audience, 'retail')))
+    : [];
+  const retailFromById = new Map<string, number | null>(
+    ids.map((id) => [id, startingPriceToman(tierRows.filter((t) => t.productId === id))]),
+  );
+  const priceBuckets = PRICE_BUCKETS.filter((b) =>
+    rows.some((r) => {
+      const from = retailFromById.get(r.id);
+      return from != null && from >= b.min && (b.max == null || from < b.max);
+    }),
+  );
+  const allCats = await getCategories(db);
+  const catById = new Map(allCats.map((c) => [c.id, c]));
+  const seenCats = new Set<string | null>();
+  const productTypes: { slug: string; nameFa: string }[] = [];
+  for (const r of rows) {
+    if (!r.categoryId || seenCats.has(r.categoryId)) continue;
+    seenCats.add(r.categoryId);
+    const cat = catById.get(r.categoryId);
+    if (cat) productTypes.push({ slug: cat.slug, nameFa: cat.nameFa });
+  }
+  productTypes.sort((a, b) => a.nameFa.localeCompare(b.nameFa, 'fa'));
+  const uniq = (vals: (string | null)[]) =>
+    [...new Set(vals.filter((v): v is string => Boolean(v)))].sort((a, b) => a.localeCompare(b, 'fa'));
   return {
     compositions: uniq(rows.map((r) => r.composition)),
-    colors: uniq(rows.map((r) => r.colorFa)),
+    colors: uniq([...rows.map((r) => r.colorFa), ...variantRows.map((v) => v.nameFa)]),
     patterns: uniq(rows.map((r) => r.pattern)),
     weaveTypes: uniq(rows.map((r) => r.weaveType)),
     widths: [...new Set(rows.map((r) => r.widthCm).filter((v): v is number => v != null))].sort((a, b) => a - b),
+    sizes: uniq(rows.map((r) => r.sizeFa)),
+    seasons: uniq(rows.map((r) => r.seasonFa)),
+    priceBuckets,
+    productTypes,
   };
 }
+
+export type ShopFacets = Awaited<ReturnType<typeof getFacetValues>>;
 
 export async function getFeaturedProducts(db: Db, limit = 4) {
   const rows = await db

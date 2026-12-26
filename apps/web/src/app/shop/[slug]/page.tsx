@@ -54,7 +54,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const { filters, params: queryParams } = parseShopParams(raw);
   const [result, facets, allCategories] = await Promise.all([
     listProducts(db, { ...filters, categoryId: category.id }),
-    getFacetValues(db),
+    getFacetValues(db, category.id),
     getCategories(db),
   ]);
   const children = groupCategories(allCategories).get(category.id) ?? [];

@@ -24,10 +24,10 @@ export type NavLink = {
 export const NAV_LINKS: NavLink[] = [
   { label: 'خانه', href: '/' },
   { label: 'فروشگاه', href: '/shop' },
-  { label: 'روسری و شال', href: '/shop/scarf-shawl' },
+  { label: 'شال و روسری', href: '/shop/scarf-shawl' },
   { label: 'تولید اختصاصی LOOMA', href: '/looma-exclusive' },
   { label: 'خرید عمده', href: '/wholesale' },
-  { label: 'درباره لوما', href: '/#story' },
+  { label: 'درباره لوما', href: '/about' },
 ];
 
 /** Label used wherever demonstration content is shown (never fake data). */
