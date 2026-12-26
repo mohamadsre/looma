@@ -33,7 +33,22 @@ export function getDb(): Promise<Db> {
 async function createDb(): Promise<Db> {
   const url = process.env.DATABASE_URL;
   if (url) {
-    const pool = new Pool({ connectionString: url });
+    // Hosted Postgres (Neon/Supabase/RDS…) usually requires TLS: honour an
+    // explicit sslmode in the connection string (verify-* ⇒ certificate
+    // validation on; require ⇒ encryption without verification). The URL
+    // itself (with credentials) is never logged.
+    const sslmode = /[?&]sslmode=([^&]+)/.exec(url)?.[1];
+    const ssl =
+      sslmode && sslmode !== 'disable'
+        ? { rejectUnauthorized: sslmode.startsWith('verify') }
+        : undefined;
+    const pool = new Pool({
+      connectionString: url,
+      max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
+      ...(ssl ? { ssl } : {}),
+    });
     return drizzlePg(pool, { schema }) as unknown as Db;
   }
   const dataDir = join(process.cwd(), '.local-db');
