@@ -3,6 +3,7 @@ import { Container } from '@/components/ui/container';
 import { Heading, Text } from '@/components/ui/typography';
 import type { CatalogProduct } from '@/modules/catalog/service';
 import { cn } from '@/lib/cn';
+import { DownloadIcon } from '@/components/ui/icons';
 import { ProductCard } from './product-card';
 import { ShopFilters, type ShopFilterParams } from './shop-filters';
 
@@ -16,6 +17,7 @@ type ShopSectionProps = {
   facets: { compositions: string[]; colors: string[]; patterns: string[] };
   title: string;
   subtitle?: string;
+  pdfHref?: string;
 };
 
 function pageHref(action: string, params: ShopFilterParams, page: number): string {
@@ -27,7 +29,7 @@ function pageHref(action: string, params: ShopFilterParams, page: number): strin
   return `${action}?${sp.toString()}`;
 }
 
-export function ShopSection({ items, total, page, pageSize, action, params, facets, title, subtitle }: ShopSectionProps) {
+export function ShopSection({ items, total, page, pageSize, action, params, facets, title, subtitle, pdfHref }: ShopSectionProps) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <Container className="py-10 lg:py-14">
@@ -40,6 +42,14 @@ export function ShopSection({ items, total, page, pageSize, action, params, face
       <p className="mt-4 text-sm font-bold text-stone">
         {total.toLocaleString('fa-IR')} کالا یافت شد
       </p>
+      {pdfHref && (
+        <div className="mt-4">
+          <a href={pdfHref} download className="inline-flex items-center gap-2 rounded-lg border border-cypress/40 bg-white px-4 py-2 text-sm font-bold text-cypress transition-colors hover:border-gold hover:bg-ivory">
+            <DownloadIcon className="h-4 w-4" />
+            دانلود کاتالوگ پارچه (PDF)
+          </a>
+        </div>
+      )}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[280px_1fr]">
         <aside aria-label="فیلترهای کاتالوگ" className="lg:sticky lg:top-40 lg:self-start">

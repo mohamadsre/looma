@@ -91,6 +91,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         action={`/shop/${category.slug}`}
         params={queryParams}
         facets={facets}
+        pdfHref={`/api/catalog/pdf?category=${category.slug}`}
       />
     </>
   );

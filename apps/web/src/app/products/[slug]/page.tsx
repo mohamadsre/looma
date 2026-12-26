@@ -22,6 +22,8 @@ import { supplierOffers } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { supplySourceLabel } from '@/modules/catalog/types';
 import { JsonLd } from '@/components/seo/json-ld';
+import { CompareToggle } from '@/components/catalog/compare-toggle';
+import { DownloadIcon } from '@/components/ui/icons';
 import { SITE } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
@@ -225,6 +227,21 @@ export default async function ProductPage({ params, searchParams }: Props) {
               unavailable={p.availability.status === 'unavailable'}
               action={addToCartAction}
             />
+          </div>
+
+          <div className="mt-4">
+            <CompareToggle product={{ id: p.id, slug: p.slug, nameFa: p.nameFa }} />
+          </div>
+
+          <div className="mt-4">
+            <a
+              href={`/api/catalog/pdf/${p.slug}`}
+              download
+              className="inline-flex items-center gap-2 rounded-lg border border-cypress/40 bg-white px-4 py-2 text-sm font-bold text-cypress transition-colors hover:border-gold hover:bg-ivory"
+            >
+              <DownloadIcon className="h-4 w-4" />
+              دانلود مشخصات فنی (PDF)
+            </a>
           </div>
 
           {customerId && (

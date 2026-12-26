@@ -43,6 +43,7 @@ export default async function ShopPage({
       action="/shop"
       params={params}
       facets={facets}
+      pdfHref="/api/catalog/pdf"
     />
   );
 }

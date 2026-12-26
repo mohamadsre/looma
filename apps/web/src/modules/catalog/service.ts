@@ -28,6 +28,7 @@ export type CatalogFilters = {
   query?: string;
   categoryId?: string | null;
   composition?: string | null;
+  widthCm?: number | null;
   colorFa?: string | null;
   pattern?: string | null;
   availability?: string | null;
@@ -129,6 +130,7 @@ export async function listProducts(
     );
   }
   if (filters.composition) conditions.push(eq(products.composition, filters.composition));
+  if (filters.widthCm != null) conditions.push(eq(products.widthCm, filters.widthCm));
   if (filters.colorFa) conditions.push(eq(products.colorFa, filters.colorFa));
   if (filters.pattern) conditions.push(eq(products.pattern, filters.pattern));
   if (filters.sampleOnly) conditions.push(eq(products.sampleAvailable, true));
@@ -175,12 +177,14 @@ export async function getFacetValues(db: Db) {
     colorFa: string | null;
     pattern: string | null;
     weaveType: string | null;
+    widthCm: number | null;
   }[] = await db
     .select({
       composition: products.composition,
       colorFa: products.colorFa,
       pattern: products.pattern,
       weaveType: products.weaveType,
+      widthCm: products.widthCm,
     })
     .from(products)
     .where(eq(products.status, 'active'));
@@ -190,6 +194,7 @@ export async function getFacetValues(db: Db) {
     colors: uniq(rows.map((r) => r.colorFa)),
     patterns: uniq(rows.map((r) => r.pattern)),
     weaveTypes: uniq(rows.map((r) => r.weaveType)),
+    widths: [...new Set(rows.map((r) => r.widthCm).filter((v): v is number => v != null))].sort((a, b) => a - b),
   };
 }
 
@@ -244,4 +249,17 @@ export async function listExclusiveProducts(db: Db, limit = 8) {
     .orderBy(asc(products.sku))
     .limit(limit);
   return enrich(db, rows.map((r) => r.product));
+}
+
+/** Fetch active products by ids (compare page), preserving input order. */
+export async function getProductsByIds(db: Db, ids: string[]) {
+  const unique = [...new Set(ids)].slice(0, 8);
+  if (unique.length === 0) return [];
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(inArray(products.id, unique), eq(products.status, 'active')));
+  const enriched = await enrich(db, rows);
+  const byId = new Map(enriched.map((r) => [r.id, r]));
+  return unique.map((id) => byId.get(id)).filter((v): v is NonNullable<typeof v> => Boolean(v));
 }

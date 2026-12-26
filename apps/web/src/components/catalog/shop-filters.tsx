@@ -6,6 +6,7 @@ import { AVAILABILITY_LABELS_FA } from '@/modules/inventory/types';
 export type ShopFilterParams = {
   q?: string;
   composition?: string;
+  width?: string;
   color?: string;
   pattern?: string;
   availability?: string;
@@ -20,6 +21,7 @@ type Facets = {
   compositions: string[];
   colors: string[];
   patterns: string[];
+  widths?: number[];
 };
 
 const selectClass =
@@ -101,6 +103,14 @@ export function ShopFilters({
           value={params.color}
           options={facets.colors.map((v) => ({ value: v, label: v }))}
         />
+        {(facets.widths?.length ?? 0) > 0 && (
+          <FilterSelect
+            label="عرض پارچه (سانتی‌متر)"
+            name="width"
+            value={params.width}
+            options={(facets.widths ?? []).map((v) => ({ value: String(v), label: `${v.toLocaleString('fa-IR')} سانتی‌متر` }))}
+          />
+        )}
         <FilterSelect
           label="طرح / بافت"
           name="pattern"

@@ -33,6 +33,7 @@ export function parseShopParams(raw: Raw): {
   const params: ShopFilterParams & { page?: string } = {
     q: str(raw, 'q'),
     composition: str(raw, 'composition'),
+    width: str(raw, 'width'),
     color: str(raw, 'color'),
     pattern: str(raw, 'pattern'),
     availability: str(raw, 'availability'),
@@ -49,6 +50,7 @@ export function parseShopParams(raw: Raw): {
     filters: {
       query: params.q ?? undefined,
       composition: params.composition ?? undefined,
+      widthCm: intOrNull(params.width),
       colorFa: params.color ?? undefined,
       pattern: params.pattern ?? undefined,
       availability: params.availability ?? undefined,

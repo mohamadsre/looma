@@ -32,3 +32,13 @@ export const NAV_LINKS: NavLink[] = [
 
 /** Label used wherever demonstration content is shown (never fake data). */
 export const DEMO_BADGE_LABEL = 'نمایشی';
+
+/** Optional public sales channels. Set via env; never fabricate links. */
+export const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL?.trim() || null;
+export const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || null;
+
+export function whatsappUrl(): string | null {
+  if (!WHATSAPP_NUMBER) return null;
+  const digits = WHATSAPP_NUMBER.replace(/[^\d]/g, '');
+  return digits ? `https://wa.me/${digits}` : null;
+}

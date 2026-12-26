@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Logo } from '@/components/brand/logo';
 import { Container } from '@/components/ui/container';
 import { InstagramIcon, MessageIcon } from '@/components/ui/icons';
-import { NAV_LINKS, SITE } from '@/lib/site';
+import { INSTAGRAM_URL, NAV_LINKS, SITE, whatsappUrl } from '@/lib/site';
 
 const SERVICE_LINKS = [
   { label: 'خرید عمده', href: '/#wholesale' },
@@ -24,6 +24,7 @@ export function Footer() {
   const yearFa = new Intl.DateTimeFormat('fa-IR', { year: 'numeric' }).format(
     new Date(),
   );
+  const waUrl = whatsappUrl();
 
   return (
     <footer className="bg-cypress text-ivory">
@@ -35,22 +36,48 @@ export function Footer() {
             سفارش نمونه و استعلام قیمت، با مشخصات فنی شفاف.
           </p>
           <div className="mt-6 flex items-center gap-2">
-            <span
-              role="img"
-              aria-label="اینستاگرام لوما — به‌زودی"
-              title="لینک اینستاگرام در فاز راه‌اندازی فعال می‌شود"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80"
-            >
-              <InstagramIcon className="h-5 w-5" />
-            </span>
-            <span
-              role="img"
-              aria-label="واتس‌اپ فروش — به‌زودی"
-              title="شماره واتس‌اپ فروش در فاز راه‌اندازی اعلام می‌شود"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80"
-            >
-              <MessageIcon className="h-5 w-5" />
-            </span>
+            {INSTAGRAM_URL ? (
+              <a
+                href={INSTAGRAM_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="اینستاگرام لوما"
+                title="اینستاگرام لوما"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80 transition-colors hover:border-gold hover:text-ivory"
+              >
+                <InstagramIcon className="h-5 w-5" />
+              </a>
+            ) : (
+              <span
+                role="img"
+                aria-label="اینستاگرام لوما — به‌زودی"
+                title="لینک اینستاگرام در فاز راه‌اندازی فعال می‌شود"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80"
+              >
+                <InstagramIcon className="h-5 w-5" />
+              </span>
+            )}
+            {waUrl ? (
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="گفت‌وگو در واتس‌اپ با فروش لوما"
+                title="واتس‌اپ فروش لوما"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80 transition-colors hover:border-gold hover:text-ivory"
+              >
+                <MessageIcon className="h-5 w-5" />
+              </a>
+            ) : (
+              <span
+                role="img"
+                aria-label="واتس‌اپ فروش — به‌زودی"
+                title="شماره واتس‌اپ فروش در فاز راه‌اندازی اعلام می‌شود"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80"
+              >
+                <MessageIcon className="h-5 w-5" />
+              </span>
+            )}
           </div>
         </div>
 

@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import type { CatalogProduct } from '@/modules/catalog/service';
 import { formatToman } from '@/lib/format';
 import { AvailabilityBadge } from './availability-badge';
+import { CompareToggle } from './compare-toggle';
 
 export function ProductCard({ product }: { product: CatalogProduct }) {
   const image = product.media.find((m) => m.kind === 'image') ?? product.media[0];
@@ -39,6 +40,9 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
           ) : (
             <p className="text-sm text-stone">قیمت ثبت نشده است</p>
           )}
+          <div className="mt-3">
+            <CompareToggle product={{ id: product.id, slug: product.slug, nameFa: product.nameFa }} />
+          </div>
         </div>
       </div>
     </article>

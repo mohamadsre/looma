@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/db/client';
-import { addNoteAction, setClassificationAction } from '../../actions';
+import { addNoteAction, deleteCustomerPriceAction, setClassificationAction, setCustomerPriceAction } from '../../actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/typography';
 import { formatDateFa, formatDateTimeFa, formatNumber, formatToman } from '@/lib/format';
-import { getAdminCustomer } from '@/modules/admin/service';
+import { getAdminCustomer, listCustomerPrices } from '@/modules/admin/service';
+import { listProducts } from '@/modules/catalog/service';
+import { SELLING_UNIT_LABELS_FA, type SellingUnit } from '@/modules/catalog/types';
 import {
   CUSTOMER_TYPE_LABELS_FA,
   CUSTOMER_TYPES,
@@ -30,6 +32,8 @@ export default async function AdminCustomerDetailPage({
   const detail = await getAdminCustomer(db, id);
   if (!detail) notFound();
   const { customer: c, user, orders, notes } = detail;
+  const customerPrices = await listCustomerPrices(db, c.id);
+  const { items: productOptions } = await listProducts(db, { pageSize: 100 });
 
   return (
     <div className="space-y-8">
@@ -107,6 +111,62 @@ export default async function AdminCustomerDetailPage({
           )}
         </section>
       </div>
+
+      <section aria-label="قیمت‌های اختصاصی مشتری" className="rounded-xl border border-hairline bg-white p-6">
+        <Heading as="h3">قیمت‌های اختصاصی این مشتری</Heading>
+        <Text tone="muted" className="mt-2 text-sm leading-7">
+          قیمت اختصاصی (customerPrices) قبل از پلکان‌های مخاطب اعمال می‌شود و فقط روی سرور اثر دارد.
+        </Text>
+        {customerPrices.length === 0 ? (
+          <Text tone="muted" className="mt-3 text-sm">قیمت اختصاصی ثبت نشده است.</Text>
+        ) : (
+          <ul className="mt-4 divide-y divide-hairline">
+            {customerPrices.map(({ price, product }) => (
+              <li key={price.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                <span>
+                  <strong className="text-charcoal">{product.nameFa}</strong>{' '}
+                  <span className="font-mono text-xs text-stone ltr-id">{product.sku}</span>{' '}
+                  <span className="text-stone">/ {SELLING_UNIT_LABELS_FA[price.unit as SellingUnit]}</span>
+                </span>
+                <span className="flex items-center gap-3">
+                  <strong className="text-cypress">{formatToman(price.priceToman)}</strong>
+                  <form action={deleteCustomerPriceAction} className="inline">
+                    <input type="hidden" name="id" value={price.id} />
+                    <input type="hidden" name="customerId" value={c.id} />
+                    <Button type="submit" size="sm" variant="ghost" className="text-error">حذف</Button>
+                  </form>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form action={setCustomerPriceAction} className="mt-5 grid gap-3 border-t border-hairline pt-5 sm:grid-cols-4">
+          <input type="hidden" name="customerId" value={c.id} />
+          <div className="sm:col-span-2">
+            <label htmlFor="cp-product" className={labelClass}>کالا</label>
+            <select id="cp-product" name="productId" required className={inputClass}>
+              {productOptions.map((prod) => (
+                <option key={prod.id} value={prod.id}>{prod.nameFa} — {prod.sku}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="cp-unit" className={labelClass}>واحد</label>
+            <select id="cp-unit" name="unit" required defaultValue="meter" className={inputClass}>
+              {(['meter', 'roll', 'piece', 'sample'] as SellingUnit[]).map((u) => (
+                <option key={u} value={u}>{SELLING_UNIT_LABELS_FA[u]}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="cp-price" className={labelClass}>قیمت واحد (تومان)</label>
+            <input id="cp-price" name="priceToman" type="number" min={0} step={1} required className={inputClass} />
+          </div>
+          <div className="sm:col-span-4">
+            <Button type="submit" size="sm" variant="outline">ثبت / به‌روزرسانی قیمت اختصاصی</Button>
+          </div>
+        </form>
+      </section>
 
       <section aria-label="سفارش‌های مشتری" className="overflow-hidden rounded-xl border border-hairline bg-white">
         <div className="border-b border-hairline bg-ivory px-5 py-3">

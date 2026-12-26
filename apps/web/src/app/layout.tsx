@@ -8,6 +8,7 @@ import '@fontsource/ibm-plex-mono/600.css';
 import './globals.css';
 import { Logo } from '@/components/brand/logo';
 import { JsonLd } from '@/components/seo/json-ld';
+import { CompareTray } from '@/components/catalog/compare-tray';
 import { Footer } from '@/components/layout/footer';
 import { Header } from '@/components/layout/header';
 import { SITE } from '@/lib/site';
@@ -86,6 +87,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <Header logo={<Logo className="h-11" />} cartCount={cartCount} isLoggedIn={isLoggedIn} />
         <main className="flex-1">{children}</main>
         <Footer />
+        <CompareTray />
       </body>
     </html>
   );

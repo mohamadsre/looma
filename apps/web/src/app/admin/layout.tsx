@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 const LINKS = [
   { href: '/admin', label: 'داشبورد' },
   { href: '/admin/customers', label: 'مشتریان' },
+  { href: '/admin/products', label: 'محصولات و قیمت‌ها' },
   { href: '/admin/quotations', label: 'استعلام‌های عمده' },
 ] as const;
 
