@@ -2,7 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { addresses, auditLogs, customers, productMedia, products, wishlistItems } from '@/db/schema';
 import type { Audience } from '@/modules/pricing/service';
-import { B2B_TYPES, type CustomerType } from './types';
+import { ACCOUNT_LEVEL_LABELS_FA, B2B_TYPES, type AccountLevel, type CustomerType } from './types';
 
 export type CustomerRow = typeof customers.$inferSelect;
 
@@ -15,7 +15,7 @@ export type CustomerRow = typeof customers.$inferSelect;
 export function audienceForCustomer(customer: CustomerRow | null | undefined): Audience {
   if (!customer) return 'retail';
   if (
-    (customer.type === 'wholesale' || customer.type === 'manufacturer' || customer.type === 'organization') &&
+    B2B_TYPES.includes(customer.type as (typeof B2B_TYPES)[number]) &&
     customer.wholesaleStatus === 'approved'
   ) {
     return 'wholesale';
@@ -24,6 +24,20 @@ export function audienceForCustomer(customer: CustomerRow | null | undefined): A
     return 'professional';
   }
   return 'retail';
+}
+
+/** Background account level for display + terms (never changes the UI). */
+export function accountLevelForCustomer(
+  customer: CustomerRow | null | undefined,
+): { level: AccountLevel; labelFa: string } {
+  if (!customer) return { level: 1, labelFa: 'مشتری عادی' };
+  if (customer.type === 'representative' && customer.wholesaleStatus === 'approved') {
+    return { level: 3, labelFa: ACCOUNT_LEVEL_LABELS_FA[3] };
+  }
+  if (audienceForCustomer(customer) !== 'retail') {
+    return { level: 2, labelFa: ACCOUNT_LEVEL_LABELS_FA[2] };
+  }
+  return { level: 1, labelFa: ACCOUNT_LEVEL_LABELS_FA[1] };
 }
 
 export async function createCustomerProfile(
@@ -64,7 +78,7 @@ export async function saveBusinessProfile(
   const [current] = await db.select().from(customers).where(eq(customers.id, customerId)).limit(1);
   if (!current) return null;
 
-  const type = input.requestWholesale && current.type !== 'manufacturer' && current.type !== 'organization'
+  const type = input.requestWholesale && current.type !== 'manufacturer' && current.type !== 'organization' && current.type !== 'representative'
     ? 'wholesale'
     : current.type;
   const wasApproved = current.wholesaleStatus === 'approved';

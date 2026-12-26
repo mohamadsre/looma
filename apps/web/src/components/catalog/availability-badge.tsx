@@ -23,12 +23,18 @@ export function AvailabilityBadge({ availability }: { availability: DerivedAvail
   return <Badge tone={TONE_BY_STATUS[availability.status]}>{AVAILABILITY_LABELS_FA[availability.status]}</Badge>;
 }
 
-export function AvailabilityExplanation({ availability }: { availability: DerivedAvailability }) {
+export function AvailabilityExplanation({
+  availability,
+  unitLabelFa,
+}: {
+  availability: DerivedAvailability;
+  unitLabelFa?: string;
+}) {
   return (
     <p className="text-sm leading-7 text-stone">
       {EXPLANATION_FA[availability.explanationKey]}
       {availability.physicalQty != null && (
-        <span className="font-bold text-charcoal"> — موجودی تأییدشده: {availability.physicalQty} متر</span>
+        <span className="font-bold text-charcoal"> — موجودی تأییدشده: {availability.physicalQty} {unitLabelFa ?? 'متر'}</span>
       )}
     </p>
   );

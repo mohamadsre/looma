@@ -3,6 +3,7 @@ import type { Db } from '@/db/client';
 import {
   auditLogs,
   cartItems,
+  customers,
   discounts,
   inventory,
   inventoryMovements,
@@ -21,6 +22,79 @@ export class OrderError extends Error {
   constructor(public code: string, message: string) {
     super(message);
   }
+}
+
+export type CustomerDebt = {
+  /** Open (unpaid/pending) order totals minus recorded paid payments. */
+  debtToman: number;
+  paidToman: number;
+  creditLimitToman: number | null;
+  monthlyQuotaToman: number | null;
+  /** Non-cancelled order totals since the start of the current Tehran month. */
+  monthSpentToman: number;
+};
+
+/** Start of the current Asia/Tehran calendar month (UTC+03:30, no DST since 2022). */
+export function tehranMonthStart(now: Date = new Date()): Date {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Tehran',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(now);
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+  return new Date(Date.UTC(get('year'), get('month') - 1, 1) - 3.5 * 60 * 60 * 1000);
+}
+
+/**
+ * Credit snapshot for a customer (System 3, level-3 terms). Debt counts
+ * open orders (unpaid/pending, not cancelled/refunded) minus payments
+ * recorded as paid. Credit/quota fields are NULL = not configured =
+ * unlimited — enforcement applies only when an admin set them.
+ */
+export async function getCustomerDebt(db: Db, customerId: string): Promise<CustomerDebt> {
+  const [customer] = await db
+    .select({ creditLimitToman: customers.creditLimitToman, monthlyQuotaToman: customers.monthlyQuotaToman })
+    .from(customers)
+    .where(eq(customers.id, customerId))
+    .limit(1);
+
+  const notClosed = sql`${orders.status} not in ('cancelled', 'refunded')`;
+  const openOrders = await db
+    .select({ id: orders.id, totalToman: orders.totalToman })
+    .from(orders)
+    .where(and(
+      eq(orders.customerId, customerId),
+      notClosed,
+      sql`${orders.paymentStatus} in ('unpaid', 'pending')`,
+    ));
+  const openIds = openOrders.map((o) => o.id);
+  let paidToman = 0;
+  if (openIds.length > 0) {
+    const paidRows = await db
+      .select({ amountToman: payments.amountToman })
+      .from(payments)
+      .where(and(inArray(payments.orderId, openIds), eq(payments.status, 'paid')));
+    paidToman = paidRows.reduce((sum, r) => sum + r.amountToman, 0);
+  }
+  const grossToman = openOrders.reduce((sum, o) => sum + o.totalToman, 0);
+
+  const monthRows = await db
+    .select({ totalToman: orders.totalToman })
+    .from(orders)
+    .where(and(
+      eq(orders.customerId, customerId),
+      notClosed,
+      gte(orders.createdAt, tehranMonthStart()),
+    ));
+  const monthSpentToman = monthRows.reduce((sum, o) => sum + o.totalToman, 0);
+
+  return {
+    debtToman: Math.max(0, grossToman - paidToman),
+    paidToman,
+    creditLimitToman: customer?.creditLimitToman ?? null,
+    monthlyQuotaToman: customer?.monthlyQuotaToman ?? null,
+    monthSpentToman,
+  };
 }
 
 export type AddressSnapshot = {
@@ -257,6 +331,17 @@ export async function createOrderFromCart(
 
     const discountToman = Math.floor((subtotal * discountPercent) / 100);
     const total = subtotal - discountToman + args.shippingToman;
+
+    // Level-3 credit terms (admin-configured; NULL = unlimited). Throwing
+    // here rolls back the whole transaction, including stock allocation.
+    const debtInfo = await getCustomerDebt(t, args.customerId);
+    if (debtInfo.creditLimitToman != null && debtInfo.debtToman + total > debtInfo.creditLimitToman) {
+      throw new OrderError('credit_limit', 'سقف اعتبار شما برای ثبت این سفارش کافی نیست.');
+    }
+    if (debtInfo.monthlyQuotaToman != null && debtInfo.monthSpentToman + total > debtInfo.monthlyQuotaToman) {
+      throw new OrderError('quota_exceeded', 'سهمیه خرید ماهانه شما برای ثبت این سفارش کافی نیست.');
+    }
+
     const orderStatus = hasSupplierItems ? 'supplier_verification' : 'pending_payment';
 
     const [order] = await t

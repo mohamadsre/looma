@@ -8,14 +8,23 @@ import { getSessionUser } from '@/lib/auth';
 import {
   addCustomerNote,
   createAdminLot,
+  createOffer,
+  createSupplier,
   deleteCustomerPrice,
   isAdminRole,
+  MinPriceViolationError,
   priceQuotation,
+  recordManualPayment,
   replaceProductTiers,
   setCustomerClassification,
+  setCustomerCreditTerms,
   setCustomerPrice,
   setLotQcStatus,
+  setOfferVerification,
+  updateAdminOrder,
   updateAdminProduct,
+  updateOffer,
+  updateSupplier,
   type TierRowInput,
 } from '@/modules/admin/service';
 import type { CustomerType, WholesaleStatus } from '@/modules/customers/types';
@@ -30,7 +39,7 @@ async function requireAdmin() {
 
 const classificationSchema = z.object({
   customerId: z.uuid(),
-  type: z.enum(['retail', 'professional', 'wholesale', 'manufacturer', 'organization']),
+  type: z.enum(['retail', 'professional', 'wholesale', 'manufacturer', 'organization', 'representative']),
   wholesaleStatus: z.enum(['none', 'pending', 'approved', 'rejected', 'needs_info']),
 });
 
@@ -104,6 +113,7 @@ const productUpdateSchema = z.object({
   moq: z.coerce.number().int().min(1).max(1000000),
   sampleAvailable: z.string().optional(),
   careInstructionsFa: z.string().trim().max(2000).optional(),
+  minSalePriceToman: z.coerce.number().int().min(0).max(999999999999).optional(),
   status: z.enum(['active', 'draft', 'archived']),
   isFeatured: z.string().optional(),
 });
@@ -130,6 +140,7 @@ export async function updateProductAction(formData: FormData) {
     moq: formData.get('moq'),
     sampleAvailable: formData.get('sampleAvailable') || undefined,
     careInstructionsFa: formData.get('careInstructionsFa') || undefined,
+    minSalePriceToman: formData.get('minSalePriceToman') || undefined,
     status: formData.get('status'),
     isFeatured: formData.get('isFeatured') || undefined,
   });
@@ -138,7 +149,8 @@ export async function updateProductAction(formData: FormData) {
   if (sellingUnits.length === 0) return;
   const { db, user } = await requireAdmin();
   const d = parsed.data;
-  await updateAdminProduct(db, user.id, d.productId, {
+  try {
+    await updateAdminProduct(db, user.id, d.productId, {
     nameFa: d.nameFa,
     categoryId: d.categoryId ?? null,
     composition: d.composition ?? null,
@@ -156,10 +168,15 @@ export async function updateProductAction(formData: FormData) {
     moq: d.moq,
     sellingUnits: [...sellingUnits],
     sampleAvailable: d.sampleAvailable === '1',
-    careInstructionsFa: d.careInstructionsFa ?? null,
-    status: d.status,
-    isFeatured: d.isFeatured === '1',
-  });
+      careInstructionsFa: d.careInstructionsFa ?? null,
+      status: d.status,
+      isFeatured: d.isFeatured === '1',
+      minSalePriceToman: d.minSalePriceToman ?? null,
+    });
+  } catch (err) {
+    if (err instanceof MinPriceViolationError) redirect(`/admin/products/${d.productId}?error=min_price`);
+    throw err;
+  }
   revalidatePath(`/admin/products/${d.productId}`);
   revalidatePath('/admin/products');
 }
@@ -182,7 +199,12 @@ export async function replaceTiersAction(formData: FormData) {
     rows.push({ audience, unit, minQty, priceToman });
   }
   const { db, user } = await requireAdmin();
-  await replaceProductTiers(db, user.id, productId, rows);
+  try {
+    await replaceProductTiers(db, user.id, productId, rows);
+  } catch (err) {
+    if (err instanceof MinPriceViolationError) redirect(`/admin/products/${productId}?error=min_price`);
+    throw err;
+  }
   revalidatePath(`/admin/products/${productId}`);
 }
 
@@ -192,6 +214,7 @@ const lotSchema = z.object({
   receivedQty: z.coerce.number().int().min(1).max(100000000),
   purchaseUnitCostToman: z.coerce.number().int().min(0).max(999999999999).optional(),
   qcStatus: z.enum(['pending', 'passed', 'failed']),
+  locationFa: z.string().trim().max(120).optional(),
 });
 
 export async function createLotAction(formData: FormData) {
@@ -201,6 +224,7 @@ export async function createLotAction(formData: FormData) {
     receivedQty: formData.get('receivedQty'),
     purchaseUnitCostToman: formData.get('purchaseUnitCostToman') || undefined,
     qcStatus: formData.get('qcStatus'),
+    locationFa: formData.get('locationFa') || undefined,
   });
   if (!parsed.success) return;
   const { db, user } = await requireAdmin();
@@ -241,7 +265,12 @@ export async function setCustomerPriceAction(formData: FormData) {
   });
   if (!parsed.success) return;
   const { db, user } = await requireAdmin();
-  await setCustomerPrice(db, user.id, parsed.data);
+  try {
+    await setCustomerPrice(db, user.id, parsed.data);
+  } catch (err) {
+    if (err instanceof MinPriceViolationError) redirect(`/admin/customers/${parsed.data.customerId}?error=min_price`);
+    throw err;
+  }
   revalidatePath(`/admin/customers/${parsed.data.customerId}`);
 }
 
@@ -256,4 +285,248 @@ export async function deleteCustomerPriceAction(formData: FormData) {
   const { db, user } = await requireAdmin();
   await deleteCustomerPrice(db, user.id, parsed.data.id);
   revalidatePath(`/admin/customers/${parsed.data.customerId}`);
+}
+
+/* ------------------------------------------------------ suppliers/offers */
+
+const supplierSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  contactName: z.string().trim().max(120).optional(),
+  phone: z.string().trim().max(32).optional(),
+  email: z.string().trim().max(160).optional(),
+  paymentTerms: z.string().trim().max(200).optional(),
+  leadTimeDays: z.coerce.number().int().min(0).max(3650).optional(),
+  reliabilityNotes: z.string().trim().max(2000).optional(),
+});
+
+function parseSupplier(formData: FormData) {
+  return supplierSchema.safeParse({
+    name: formData.get('name'),
+    contactName: formData.get('contactName') || undefined,
+    phone: formData.get('phone') || undefined,
+    email: formData.get('email') || undefined,
+    paymentTerms: formData.get('paymentTerms') || undefined,
+    leadTimeDays: formData.get('leadTimeDays') || undefined,
+    reliabilityNotes: formData.get('reliabilityNotes') || undefined,
+  });
+}
+
+export async function createSupplierAction(formData: FormData) {
+  const parsed = parseSupplier(formData);
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const d = parsed.data;
+  await createSupplier(db, user.id, {
+    name: d.name,
+    contactName: d.contactName ?? null,
+    phone: d.phone ?? null,
+    email: d.email ?? null,
+    paymentTerms: d.paymentTerms ?? null,
+    leadTimeDays: d.leadTimeDays ?? null,
+    reliabilityNotes: d.reliabilityNotes ?? null,
+  });
+  revalidatePath('/admin/suppliers');
+}
+
+export async function updateSupplierAction(formData: FormData) {
+  const supplierId = String(formData.get('supplierId') ?? '');
+  if (!supplierId) return;
+  const parsed = parseSupplier(formData);
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const d = parsed.data;
+  await updateSupplier(db, user.id, supplierId, {
+    name: d.name,
+    contactName: d.contactName ?? null,
+    phone: d.phone ?? null,
+    email: d.email ?? null,
+    paymentTerms: d.paymentTerms ?? null,
+    leadTimeDays: d.leadTimeDays ?? null,
+    reliabilityNotes: d.reliabilityNotes ?? null,
+  });
+  revalidatePath(`/admin/suppliers/${supplierId}`);
+  revalidatePath('/admin/suppliers');
+}
+
+const offerFields = {
+  source: z.enum(['supplier', 'made_to_order', 'custom', 'consignment']),
+  purchasePriceToman: z.coerce.number().int().min(0).max(999999999999).optional(),
+  reportedAvailableQty: z.coerce.number().int().min(0).max(100000000).optional(),
+  minPurchaseQty: z.coerce.number().int().min(1).max(100000000),
+  leadTimeDays: z.coerce.number().int().min(0).max(3650).optional(),
+  notes: z.string().trim().max(2000).optional(),
+};
+
+function parseOfferFields(formData: FormData) {
+  return {
+    source: formData.get('source'),
+    purchasePriceToman: formData.get('purchasePriceToman') || undefined,
+    reportedAvailableQty: formData.get('reportedAvailableQty') || undefined,
+    minPurchaseQty: formData.get('minPurchaseQty'),
+    leadTimeDays: formData.get('leadTimeDays') || undefined,
+    notes: formData.get('notes') || undefined,
+  };
+}
+
+const createOfferSchema = z.object({
+  productId: z.uuid(),
+  supplierId: z.uuid(),
+  ...offerFields,
+});
+
+export async function createOfferAction(formData: FormData) {
+  const parsed = createOfferSchema.safeParse({
+    productId: formData.get('productId'),
+    supplierId: formData.get('supplierId'),
+    ...parseOfferFields(formData),
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const d = parsed.data;
+  await createOffer(db, user.id, {
+    productId: d.productId,
+    supplierId: d.supplierId,
+    source: d.source,
+    purchasePriceToman: d.purchasePriceToman ?? null,
+    reportedAvailableQty: d.reportedAvailableQty ?? null,
+    minPurchaseQty: d.minPurchaseQty,
+    leadTimeDays: d.leadTimeDays ?? null,
+    notes: d.notes ?? null,
+  });
+  revalidatePath(`/admin/suppliers/${d.supplierId}`);
+  revalidatePath(`/admin/products/${d.productId}`);
+  revalidatePath('/admin/suppliers');
+}
+
+const updateOfferSchema = z.object({ offerId: z.uuid(), ...offerFields });
+
+export async function updateOfferAction(formData: FormData) {
+  const parsed = updateOfferSchema.safeParse({
+    offerId: formData.get('offerId'),
+    ...parseOfferFields(formData),
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const d = parsed.data;
+  await updateOffer(db, user.id, d.offerId, {
+    source: d.source,
+    purchasePriceToman: d.purchasePriceToman ?? null,
+    reportedAvailableQty: d.reportedAvailableQty ?? null,
+    minPurchaseQty: d.minPurchaseQty,
+    leadTimeDays: d.leadTimeDays ?? null,
+    notes: d.notes ?? null,
+  });
+  revalidatePath('/admin/suppliers');
+  revalidatePath('/admin/products');
+}
+
+const offerVerificationSchema = z.object({
+  offerId: z.uuid(),
+  supplierId: z.uuid().optional(),
+  productId: z.uuid().optional(),
+  decision: z.enum(['verified', 'rejected', 'pending']),
+});
+
+export async function setOfferVerificationAction(formData: FormData) {
+  const parsed = offerVerificationSchema.safeParse({
+    offerId: formData.get('offerId'),
+    supplierId: formData.get('supplierId') || undefined,
+    productId: formData.get('productId') || undefined,
+    decision: formData.get('decision'),
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  await setOfferVerification(db, user.id, parsed.data.offerId, parsed.data.decision);
+  if (parsed.data.supplierId) revalidatePath(`/admin/suppliers/${parsed.data.supplierId}`);
+  if (parsed.data.productId) revalidatePath(`/admin/products/${parsed.data.productId}`);
+  revalidatePath('/admin/suppliers');
+}
+
+/* ------------------------------------------------------------ admin orders */
+
+const ORDER_STATUSES = [
+  'pending_payment',
+  'supplier_verification',
+  'confirmed',
+  'processing',
+  'shipped',
+  'delivered',
+  'cancelled',
+  'refunded',
+] as const;
+
+const adminOrderSchema = z.object({
+  orderId: z.uuid(),
+  status: z.enum(ORDER_STATUSES),
+  carrierFa: z.string().trim().max(120).optional(),
+  trackingCode: z.string().trim().max(80).optional(),
+});
+
+export async function updateOrderAction(formData: FormData) {
+  const parsed = adminOrderSchema.safeParse({
+    orderId: formData.get('orderId'),
+    status: formData.get('status'),
+    carrierFa: formData.get('carrierFa') || undefined,
+    trackingCode: formData.get('trackingCode') || undefined,
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const d = parsed.data;
+  await updateAdminOrder(db, user.id, d.orderId, {
+    status: d.status,
+    carrierFa: d.carrierFa ?? null,
+    trackingCode: d.trackingCode ?? null,
+  });
+  revalidatePath(`/admin/orders/${d.orderId}`);
+  revalidatePath('/admin/orders');
+}
+
+const manualPaymentSchema = z.object({
+  orderId: z.uuid(),
+  amountToman: z.coerce.number().int().min(1).max(999999999999),
+  note: z.string().trim().max(200).optional(),
+});
+
+export async function recordManualPaymentAction(formData: FormData) {
+  const parsed = manualPaymentSchema.safeParse({
+    orderId: formData.get('orderId'),
+    amountToman: formData.get('amountToman'),
+    note: formData.get('note') || undefined,
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const d = parsed.data;
+  await recordManualPayment(db, user.id, d.orderId, {
+    amountToman: d.amountToman,
+    note: d.note ?? null,
+  });
+  revalidatePath(`/admin/orders/${d.orderId}`);
+  revalidatePath('/admin/orders');
+}
+
+/* ------------------------------------------------------------ credit terms */
+
+const creditTermsSchema = z.object({
+  customerId: z.uuid(),
+  creditLimitToman: z.coerce.number().int().min(0).max(999999999999).optional(),
+  monthlyQuotaToman: z.coerce.number().int().min(0).max(999999999999).optional(),
+  creditTermsFa: z.string().trim().max(2000).optional(),
+});
+
+export async function setCreditTermsAction(formData: FormData) {
+  const parsed = creditTermsSchema.safeParse({
+    customerId: formData.get('customerId'),
+    creditLimitToman: formData.get('creditLimitToman') || undefined,
+    monthlyQuotaToman: formData.get('monthlyQuotaToman') || undefined,
+    creditTermsFa: formData.get('creditTermsFa') || undefined,
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const d = parsed.data;
+  await setCustomerCreditTerms(db, user.id, d.customerId, {
+    creditLimitToman: d.creditLimitToman ?? null,
+    monthlyQuotaToman: d.monthlyQuotaToman ?? null,
+    creditTermsFa: d.creditTermsFa ?? null,
+  });
+  revalidatePath(`/admin/customers/${d.customerId}`);
 }

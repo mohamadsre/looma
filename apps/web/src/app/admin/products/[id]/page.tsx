@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/db/client';
-import { createLotAction, lotQcAction, replaceTiersAction, updateProductAction } from '../../actions';
+import { createLotAction, lotQcAction, replaceTiersAction, setOfferVerificationAction, updateProductAction } from '../../actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/typography';
-import { formatNumber } from '@/lib/format';
+import { formatDateFa, formatNumber, formatToman } from '@/lib/format';
 import { getAdminProduct } from '@/modules/admin/service';
 import { SELLING_UNIT_LABELS_FA, SUPPLY_SOURCE_LABELS_FA, type SellingUnit, type SupplySourceType } from '@/modules/catalog/types';
 
@@ -23,14 +23,17 @@ const AUDIENCES = [
 
 export default async function AdminProductEditPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
   const { id } = await params;
+  const { error } = await searchParams;
   const db = await getDb();
   const detail = await getAdminProduct(db, id);
   if (!detail) notFound();
-  const { product: p, tiers, lots, inventoryByLot, categories } = detail;
+  const { product: p, tiers, lots, inventoryByLot, categories, offers } = detail;
   const units = (p.sellingUnits as SellingUnit[]) ?? [];
   const tierSlots: Array<(typeof tiers)[number] | null> = [...tiers];
   while (tierSlots.length < 10) tierSlots.push(null);
@@ -45,6 +48,12 @@ export default async function AdminProductEditPage({
           مشاهده در فروشگاه
         </Link>
       </div>
+
+      {error === 'min_price' && (
+        <p role="alert" className="rounded-lg border border-error/40 bg-error/10 px-4 py-3 text-sm font-bold text-error">
+          قیمت واردشده کمتر از حداقل قیمت مجاز فروش این کالا است و ذخیره نشد. ابتدا پلکان‌ها/قیمت اختصاصی را اصلاح کنید.
+        </p>
+      )}
 
       {/* Core fields */}
       <form action={updateProductAction} className="rounded-xl border border-hairline bg-white p-6">
@@ -112,6 +121,11 @@ export default async function AdminProductEditPage({
           <div>
             <label htmlFor="moq" className={labelClass}>حداقل سفارش *</label>
             <input id="moq" name="moq" type="number" min={1} step={1} required defaultValue={p.moq} className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="minSalePriceToman" className={labelClass}>حداقل قیمت مجاز فروش (تومان)</label>
+            <input id="minSalePriceToman" name="minSalePriceToman" type="number" min={0} step={1} defaultValue={p.minSalePriceToman ?? ''} className={inputClass} />
+            <p className="mt-1 text-xs text-stone">پلکان یا قیمت اختصاصی پایین‌تر از این مبلغ مسدود می‌شود. خالی = بدون کف قیمت.</p>
           </div>
           <div>
             <label htmlFor="status" className={labelClass}>وضعیت نمایش</label>
@@ -202,6 +216,7 @@ export default async function AdminProductEditPage({
                   <span>
                     <span className="font-mono font-bold text-charcoal ltr-id">{lot.lotNo}</span>
                     <span className="ms-2 text-stone">دریافتی: {formatNumber(lot.receivedQty)}</span>
+                    {lot.locationFa && <span className="ms-2 text-stone">محل نگهداری: {lot.locationFa}</span>}
                     {inv && <span className="ms-2 text-stone">موجود انبار: {formatNumber(inv.onHandQty)} · رزرو: {formatNumber(inv.reservedQty)}</span>}
                   </span>
                   <span className="flex items-center gap-2">
@@ -246,6 +261,10 @@ export default async function AdminProductEditPage({
               <input id="purchaseUnitCostToman" name="purchaseUnitCostToman" type="number" min={0} step={1} className={inputClass} />
             </div>
             <div>
+              <label htmlFor="locationFa" className={labelClass}>محل نگهداری</label>
+              <input id="locationFa" name="locationFa" className={inputClass} placeholder="انبار مرکزی، فروشگاه…" />
+            </div>
+            <div>
               <label htmlFor="qcStatus" className={labelClass}>وضعیت QC</label>
               <select id="qcStatus" name="qcStatus" defaultValue="pending" className={inputClass}>
                 <option value="pending">در انتظار بررسی</option>
@@ -256,6 +275,55 @@ export default async function AdminProductEditPage({
           </div>
           <div className="mt-4"><Button type="submit" variant="outline">ثبت لات</Button></div>
         </form>
+      </section>
+
+      <section className="rounded-xl border border-hairline bg-white p-6">
+        <Heading as="h3">پیشنهادهای تأمین‌کنندگان</Heading>
+        <Text tone="muted" className="mt-2 text-sm leading-7">
+          فقط پیشنهادهای تأییدشده و تازه (کمتر از ۷ روز) در موجودی قابل‌تأمین فروشگاه شمرده می‌شوند.
+          مدیریت کامل در بخش <Link href="/admin/suppliers" className="font-bold text-cypress underline underline-offset-4">تأمین‌کنندگان</Link> است.
+        </Text>
+        {offers.length === 0 ? (
+          <Text tone="muted" className="mt-4">برای این کالا پیشنهاد تأمین‌کننده‌ای ثبت نشده است.</Text>
+        ) : (
+          <ul className="mt-4 divide-y divide-hairline text-sm">
+            {offers.map(({ offer, supplier }) => (
+              <li key={offer.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <Link href={`/admin/suppliers/${supplier.id}`} className="font-extrabold text-charcoal underline-offset-4 hover:text-cypress hover:underline">
+                    {supplier.name}
+                  </Link>
+                  <span className="ms-3 text-stone">
+                    خرید: {offer.purchasePriceToman != null ? formatToman(offer.purchasePriceToman) : '—'} ·
+                    موجودی اعلامی: {offer.reportedAvailableQty != null ? formatNumber(offer.reportedAvailableQty) : '—'} ·
+                    حداقل خرید تأمین‌کننده: {formatNumber(offer.minPurchaseQty)}
+                    {offer.leadTimeDays != null && ` · زمان تأمین: ${formatNumber(offer.leadTimeDays)} روز`}
+                  </span>
+                  <span className="ms-3">
+                    <Badge tone={offer.verificationStatus === 'verified' ? 'success' : offer.verificationStatus === 'rejected' ? 'error' : 'demo'}>
+                      {offer.verificationStatus === 'verified' ? 'تأیید شده' : offer.verificationStatus === 'rejected' ? 'رد شده' : 'در انتظار تأیید'}
+                    </Badge>
+                  </span>
+                  {offer.lastVerifiedAt && <span className="ms-2 text-xs text-stone">تأیید: {formatDateFa(offer.lastVerifiedAt)}</span>}
+                </div>
+                <span className="flex items-center gap-2">
+                  <form action={setOfferVerificationAction} className="inline">
+                    <input type="hidden" name="offerId" value={offer.id} />
+                    <input type="hidden" name="productId" value={p.id} />
+                    <input type="hidden" name="decision" value="verified" />
+                    <Button type="submit" size="sm" variant="outline" disabled={offer.verificationStatus === 'verified'}>تأیید موجودی</Button>
+                  </form>
+                  <form action={setOfferVerificationAction} className="inline">
+                    <input type="hidden" name="offerId" value={offer.id} />
+                    <input type="hidden" name="productId" value={p.id} />
+                    <input type="hidden" name="decision" value="rejected" />
+                    <Button type="submit" size="sm" variant="ghost" className="text-error" disabled={offer.verificationStatus === 'rejected'}>رد</Button>
+                  </form>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

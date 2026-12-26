@@ -36,7 +36,7 @@ const registerSchema = z
     password: z.string().min(8, 'گذرواژه حداقل ۸ کاراکتر باشد'),
     confirm: z.string(),
     city: z.string().trim().min(2, 'شهر را وارد کنید'),
-    customerType: z.enum(['retail', 'professional', 'wholesale', 'manufacturer', 'organization']),
+    customerType: z.enum(['retail', 'professional', 'wholesale', 'manufacturer', 'organization', 'representative']),
   })
   .refine((d) => d.password === d.confirm, { message: 'تکرار گذرواژه مطابقت ندارد', path: ['confirm'] });
 

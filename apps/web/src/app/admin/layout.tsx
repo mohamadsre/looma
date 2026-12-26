@@ -14,6 +14,8 @@ const LINKS = [
   { href: '/admin/customers', label: 'مشتریان' },
   { href: '/admin/products', label: 'محصولات و قیمت‌ها' },
   { href: '/admin/quotations', label: 'استعلام‌های عمده' },
+  { href: '/admin/orders', label: 'سفارش‌ها' },
+  { href: '/admin/suppliers', label: 'تأمین‌کنندگان' },
 ] as const;
 
 /**

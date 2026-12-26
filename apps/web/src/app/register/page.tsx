@@ -49,6 +49,7 @@ export default function RegisterPage() {
               <option value="wholesale">فروشگاه / عمده‌فروش</option>
               <option value="manufacturer">تولیدکننده</option>
               <option value="organization">سازمان / شرکت</option>
+              <option value="representative">نماینده فروش</option>
             </select>
           </div>
           <div>

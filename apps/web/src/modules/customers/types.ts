@@ -8,7 +8,8 @@ export type CustomerType =
   | 'professional'
   | 'wholesale'
   | 'manufacturer'
-  | 'organization';
+  | 'organization'
+  | 'representative';
 
 export const CUSTOMER_TYPES: CustomerType[] = [
   'retail',
@@ -16,6 +17,7 @@ export const CUSTOMER_TYPES: CustomerType[] = [
   'wholesale',
   'manufacturer',
   'organization',
+  'representative',
 ];
 
 export const CUSTOMER_TYPE_LABELS_FA: Record<CustomerType, string> = {
@@ -24,10 +26,11 @@ export const CUSTOMER_TYPE_LABELS_FA: Record<CustomerType, string> = {
   wholesale: 'فروشگاه / عمده‌فروش',
   manufacturer: 'تولیدکننده',
   organization: 'سازمان / شرکت',
+  representative: 'نماینده فروش',
 };
 
 /** Types that need approval before wholesale pricing unlocks. */
-export const B2B_TYPES: CustomerType[] = ['wholesale', 'manufacturer', 'organization'];
+export const B2B_TYPES: CustomerType[] = ['wholesale', 'manufacturer', 'organization', 'representative'];
 
 export type WholesaleStatus = 'none' | 'pending' | 'approved' | 'rejected' | 'needs_info';
 
@@ -46,3 +49,19 @@ export type UserRole =
   | 'sales'
   | 'admin'
   | 'super_admin';
+
+/**
+ * Background account levels (owner brief, System 3). Levels never change
+ * the UI — they only drive server-side pricing audience, credit terms and
+ * a discreet dashboard label:
+ * - سطح ۱ مشتری عادی (public/retail pricing)
+ * - سطح ۲ همکار (approved business: partner/professional/wholesale pricing)
+ * - سطح ۳ نماینده فروش (approved representative: special terms + credit)
+ */
+export type AccountLevel = 1 | 2 | 3;
+
+export const ACCOUNT_LEVEL_LABELS_FA: Record<AccountLevel, string> = {
+  1: 'مشتری عادی',
+  2: 'همکار',
+  3: 'نماینده فروش',
+};

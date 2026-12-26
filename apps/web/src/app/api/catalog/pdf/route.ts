@@ -4,6 +4,7 @@ import { getDb } from '@/db/client';
 import { priceTiers } from '@/db/schema';
 import { getCategoryBySlug, listProducts } from '@/modules/catalog/service';
 import { generateCatalogPdf, type PdfTierRow } from '@/lib/pdf/catalog-pdf';
+import { getSellableMap } from '@/modules/inventory/service';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -47,8 +48,13 @@ export async function GET(request: Request) {
     tiersByProduct.set(row.productId, list);
   }
 
+  const sellableMap = await getSellableMap(db, ids);
   const bytes = await generateCatalogPdf(
-    items.map((product) => ({ product, tiers: tiersByProduct.get(product.id) ?? [] })),
+    items.map((product) => ({
+      product,
+      tiers: tiersByProduct.get(product.id) ?? [],
+      sellable: sellableMap.get(product.id) ?? null,
+    })),
     {
       categoryNameFa,
       contact: {

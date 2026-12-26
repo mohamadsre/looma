@@ -14,6 +14,8 @@ type PurchasePanelProps = {
   units: SellingUnit[];
   tiersByUnit: Partial<Record<SellingUnit, PriceTierLike[]>>;
   moq: number;
+  /** Server-resolved per-customer prices for this product (own account only). */
+  customerPrices?: Partial<Record<SellingUnit, number>>;
   variants: VariantOption[];
   unavailable: boolean;
   action: (formData: FormData) => void | Promise<void>;
@@ -26,6 +28,7 @@ export function PurchasePanel({
   units,
   tiersByUnit,
   moq,
+  customerPrices,
   variants,
   unavailable,
   action,
@@ -37,6 +40,8 @@ export function PurchasePanel({
 
   const tiers = useMemo(() => tiersByUnit[unit] ?? [], [tiersByUnit, unit]);
   const tier = useMemo(() => pickTier(tiers, qty), [tiers, qty]);
+  const overridePrice = customerPrices?.[unit] ?? null;
+  const unitPrice = overridePrice ?? tier?.priceToman ?? null;
 
   return (
     <form action={action} className="rounded-xl border border-hairline bg-white p-5">
@@ -123,12 +128,24 @@ export function PurchasePanel({
       </div>
 
       <div className="mb-5 rounded-lg bg-ivory p-4">
-        {tier ? (
+        {unitPrice != null ? (
           <p className="text-sm text-stone">
-            قیمت هر {SELLING_UNIT_LABELS_FA[unit]}:{' '}
-            <span className="text-base font-extrabold text-cypress">{formatToman(tier.priceToman)}</span>
+            {overridePrice != null ? (
+              <>
+                <span className="font-bold text-gold">قیمت اختصاصی حساب شما</span> برای هر {SELLING_UNIT_LABELS_FA[unit]}:{' '}
+                <span className="text-base font-extrabold text-cypress">{formatToman(unitPrice)}</span>
+                {tier && overridePrice !== tier.priceToman && (
+                  <span className="block text-xs">قیمت عمومی این تعداد: {formatToman(tier.priceToman)}</span>
+                )}
+              </>
+            ) : (
+              <>
+                قیمت هر {SELLING_UNIT_LABELS_FA[unit]}:{' '}
+                <span className="text-base font-extrabold text-cypress">{formatToman(unitPrice)}</span>
+              </>
+            )}
             <span className="mt-1 block">
-              جمع: <span className="font-extrabold text-charcoal">{formatToman(tier.priceToman * qty)}</span>
+              جمع: <span className="font-extrabold text-charcoal">{formatToman(unitPrice * qty)}</span>
             </span>
           </p>
         ) : (
@@ -138,7 +155,7 @@ export function PurchasePanel({
         )}
       </div>
 
-      <Button type="submit" size="lg" className="w-full" disabled={unavailable || !tier}>
+      <Button type="submit" size="lg" className="w-full" disabled={unavailable || unitPrice == null}>
         {unavailable ? 'ناموجود — امکان سفارش نیست' : 'افزودن به سبد خرید'}
       </Button>
       {unavailable && (

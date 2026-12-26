@@ -18,8 +18,9 @@ import { getProductTiers, type Audience } from '@/modules/pricing/service';
 import { getSessionCustomer } from '@/lib/auth';
 import { audienceForCustomer, isFavorite } from '@/modules/customers/service';
 import { toggleFavoriteAction } from '@/app/account/actions';
-import { supplierOffers } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { customerPrices, supplierOffers } from '@/db/schema';
+import { getSellableForProduct } from '@/modules/inventory/service';
+import { and, eq } from 'drizzle-orm';
 import { supplySourceLabel } from '@/modules/catalog/types';
 import { JsonLd } from '@/components/seo/json-ld';
 import { CompareToggle } from '@/components/catalog/compare-toggle';
@@ -79,6 +80,15 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const audience: Audience = audienceForCustomer(session?.customer ?? undefined);
   const customerId = session?.customer?.id ?? null;
   const favorite = customerId ? await isFavorite(db, customerId, p.id) : false;
+  const sellable = await getSellableForProduct(db, p.id);
+  const customerPriceOverrides: Partial<Record<SellingUnit, number>> = {};
+  if (customerId) {
+    const overrideRows = await db
+      .select()
+      .from(customerPrices)
+      .where(and(eq(customerPrices.customerId, customerId), eq(customerPrices.productId, p.id)));
+    for (const row of overrideRows) customerPriceOverrides[row.unit as SellingUnit] = row.priceToman;
+  }
 
   const toTiers = (rows: { minQty: number; priceToman: number }[]) =>
     rows.map((t) => ({ minQty: t.minQty, priceToman: t.priceToman })).sort((a, b) => a.minQty - b.minQty);
@@ -201,8 +211,20 @@ export default async function ProductPage({ params, searchParams }: Props) {
             <AvailabilityBadge availability={p.availability} />
           </div>
           <div className="mt-2">
-            <AvailabilityExplanation availability={p.availability} />
+            <AvailabilityExplanation availability={p.availability} unitLabelFa={SELLING_UNIT_LABELS_FA[mainUnit]} />
           </div>
+          {sellable.sellableQty > 0 && (
+            <p className="mt-3 rounded-lg bg-ivory px-4 py-3 text-sm leading-7 text-charcoal">
+              قابل تأمین:{' '}
+              <span className="font-extrabold">
+                {formatNumber(sellable.sellableQty)} {SELLING_UNIT_LABELS_FA[mainUnit]}
+              </span>
+              <span className="text-stone">
+                {sellable.physicalQty > 0 && ` · موجود در انبار لوما: ${formatNumber(sellable.physicalQty)}`}
+                {sellable.supplierQty > 0 && ` · تأمین‌کننده تأییدشده: ${formatNumber(sellable.supplierQty)}`}
+              </span>
+            </p>
+          )}
 
           {passedLots.length > 0 && (
             <p className="mt-4 text-sm leading-7 text-stone">
@@ -222,6 +244,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
               slug={p.slug}
               units={units}
               tiersByUnit={tiersByUnit}
+              customerPrices={customerPriceOverrides}
               moq={p.moq}
               variants={variants.map((v) => ({ id: v.id, nameFa: v.nameFa, colorCode: v.colorCode, skuSuffix: v.skuSuffix }))}
               unavailable={p.availability.status === 'unavailable'}

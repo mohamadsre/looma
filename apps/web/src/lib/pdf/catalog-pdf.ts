@@ -23,6 +23,7 @@ import type { SellingUnit } from '@/modules/catalog/types';
 import type { CatalogProduct } from '@/modules/catalog/service';
 import { SELLING_UNIT_LABELS_FA, supplySourceLabel } from '@/modules/catalog/types';
 import type { AvailabilityStatus } from '@/modules/inventory/types';
+import type { SellableStock } from '@/modules/inventory/service';
 
 const { convertArabic } = arabicReshaperPkg as unknown as {
   convertArabic: (text: string) => string;
@@ -245,24 +246,35 @@ function sellingUnitsOf(p: CatalogProduct): SellingUnit[] {
   return raw.filter((u): u is SellingUnit => typeof u === 'string');
 }
 
-function availabilityText(p: CatalogProduct): string {
+function sellableText(p: CatalogProduct, sellable?: SellableStock | null): string {
+  if (!sellable || sellable.sellableQty <= 0) return '';
+  const units = sellingUnitsOf(p);
+  const unitFa = units[0] ? unitLabel(units[0]) : '';
+  const parts: string[] = [];
+  if (sellable.physicalQty > 0) parts.push(`انبار لوما: ${formatQuantity(sellable.physicalQty, unitFa)}`);
+  if (sellable.supplierQty > 0) parts.push(`تأمین‌کننده تأییدشده: ${formatQuantity(sellable.supplierQty, unitFa)}`);
+  return ` قابل تأمین: ${formatQuantity(sellable.sellableQty, unitFa)} (${parts.join(' · ')})`;
+}
+
+function availabilityText(p: CatalogProduct, sellable?: SellableStock | null): string {
   const status: AvailabilityStatus = p.availability.status;
   const units = sellingUnitsOf(p);
   const qty =
     p.availability.physicalQty != null && units[0]
       ? ` — ${formatQuantity(p.availability.physicalQty, unitLabel(units[0]))} موجودی تأییدشده`
       : '';
+  const extra = sellableText(p, sellable);
   switch (status) {
     case 'available':
-      return `موجود در انبار لوما (پس از کنترل کیفیت)${qty}`;
+      return `موجود در انبار لوما (پس از کنترل کیفیت)${qty}${extra}`;
     case 'limited':
-      return `موجودی محدود در انبار لوما؛ پیش از ثبت سفارش با فروش تأیید شود${qty}`;
+      return `موجودی محدود در انبار لوما؛ پیش از ثبت سفارش با فروش تأیید شود${qty}${extra}`;
     case 'supplier_confirmation':
-      return 'در انتظار تأیید تأمین‌کننده — موجودی انبار اعلام نشده است و فروش پس از تأیید انجام می‌شود';
+      return `در انتظار تأیید تأمین‌کننده — موجودی انبار اعلام نشده است و فروش پس از تأیید انجام می‌شود${extra}`;
     case 'made_to_order':
-      return 'تولید یا تأمین سفارشی — پس از ثبت سفارش و تأیید فروش انجام می‌شود';
+      return `تولید یا تأمین سفارشی — پس از ثبت سفارش و تأیید فروش انجام می‌شود${extra}`;
     default:
-      return 'در حال حاضر ناموجود — برای اطلاع از زمان تأمین با فروش در تماس باشید';
+      return `در حال حاضر ناموجود — برای اطلاع از زمان تأمین با فروش در تماس باشید${extra}`;
   }
 }
 
@@ -308,8 +320,8 @@ function sectionTitle(ctx: Ctx, title: string) {
   ctx.y -= 28;
 }
 
-function availabilityBox(ctx: Ctx, p: CatalogProduct) {
-  const text = availabilityText(p);
+function availabilityBox(ctx: Ctx, p: CatalogProduct, sellable?: SellableStock | null) {
+  const text = availabilityText(p, sellable);
   const lines = wrapFaLines(text, ctx.fonts.bold, 11.5, CONTENT_W - 28);
   const boxH = lines.length * 19 + 18;
   ensureSpace(ctx, boxH + 10);
@@ -415,7 +427,7 @@ function tierTable(ctx: Ctx, tiers: PdfTierRow[]) {
   });
 }
 
-function drawProductBlock(ctx: Ctx, p: CatalogProduct, tiers: PdfTierRow[]) {
+function drawProductBlock(ctx: Ctx, p: CatalogProduct, tiers: PdfTierRow[], sellable?: SellableStock | null) {
   // Product name (wrapped, bold)
   const nameLines = wrapFaLines(p.nameFa, ctx.fonts.bold, 18, CONTENT_W);
   ensureSpace(ctx, nameLines.length * 26 + 60);
@@ -434,7 +446,7 @@ function drawProductBlock(ctx: Ctx, p: CatalogProduct, tiers: PdfTierRow[]) {
     ctx.y -= 20;
   }
 
-  availabilityBox(ctx, p);
+  availabilityBox(ctx, p, sellable);
 
   sectionTitle(ctx, 'مشخصات فنی');
   const rows = specRows(p);
@@ -490,19 +502,20 @@ function stampFooters(doc: PDFDocument, fonts: FontSet, docLabel: string) {
 export async function generateProductSpecPdf(
   product: CatalogProduct,
   tiers: PdfTierRow[],
+  sellable?: SellableStock | null,
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const fonts = await embedFonts(doc);
   const ctx: Ctx = { doc, fonts, page: doc.addPage([PAGE_W, PAGE_H]), y: 0, bandTitle: 'مشخصات فنی محصول' };
   drawBand(ctx, ctx.bandTitle);
   ctx.y = PAGE_H - 58 - 34;
-  drawProductBlock(ctx, product, tiers);
+  drawProductBlock(ctx, product, tiers, sellable);
   stampFooters(doc, fonts, 'مشخصات فنی محصول');
   return doc.save();
 }
 
 export async function generateCatalogPdf(
-  items: { product: CatalogProduct; tiers: PdfTierRow[] }[],
+  items: { product: CatalogProduct; tiers: PdfTierRow[]; sellable?: SellableStock | null }[],
   opts: { categoryNameFa?: string | null; contact?: PdfContactInfo } = {},
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -555,9 +568,9 @@ export async function generateCatalogPdf(
     }
   }
 
-  for (const { product, tiers } of items) {
+  for (const { product, tiers, sellable } of items) {
     newPage(ctx);
-    drawProductBlock(ctx, product, tiers);
+    drawProductBlock(ctx, product, tiers, sellable);
   }
 
   stampFooters(doc, fonts, 'کاتالوگ پارچه لوما');

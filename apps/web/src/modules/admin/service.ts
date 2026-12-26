@@ -9,11 +9,15 @@ import {
   inventory,
   inventoryMovements,
   lots,
+  orderItems,
   orders,
+  payments,
   priceTiers,
   products,
   quotationItems,
   quotations,
+  supplierOffers,
+  suppliers,
   users,
 } from '@/db/schema';
 import type { CustomerType, UserRole, WholesaleStatus } from '@/modules/customers/types';
@@ -198,20 +202,42 @@ export async function listAdminProducts(db: Db, filters: AdminProductFilters) {
   return rows;
 }
 
+/** Thrown when a tier/customer price would fall below the product's minimum allowed sale price. */
+export class MinPriceViolationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MinPriceViolationError';
+  }
+}
+
+const MIN_PRICE_MESSAGE = 'قیمت واردشده کمتر از حداقل قیمت مجاز فروش این کالا است و ذخیره نشد.';
+
+function assertAboveMinPrice(minSalePriceToman: number | null, priceToman: number) {
+  if (minSalePriceToman != null && priceToman < minSalePriceToman) {
+    throw new MinPriceViolationError(MIN_PRICE_MESSAGE);
+  }
+}
+
 export async function getAdminProduct(db: Db, productId: string) {
   const [product] = await db.select().from(products).where(eq(products.id, productId)).limit(1);
   if (!product) return null;
-  const [tiers, productLots, customerPricesRows, allCategories] = await Promise.all([
+  const [tiers, productLots, customerPricesRows, allCategories, offerRows] = await Promise.all([
     db.select().from(priceTiers).where(eq(priceTiers.productId, productId)).orderBy(priceTiers.audience, priceTiers.unit, priceTiers.minQty),
     db.select().from(lots).where(eq(lots.productId, productId)).orderBy(desc(lots.receivedAt)),
     db.select().from(customerPrices).where(eq(customerPrices.productId, productId)),
     db.select().from(categories).where(eq(categories.isActive, true)).orderBy(categories.sortOrder, categories.nameFa),
+    db
+      .select({ offer: supplierOffers, supplier: suppliers })
+      .from(supplierOffers)
+      .innerJoin(suppliers, eq(supplierOffers.supplierId, suppliers.id))
+      .where(eq(supplierOffers.productId, productId))
+      .orderBy(supplierOffers.verificationStatus, suppliers.name),
   ]);
   const lotIds = productLots.map((l) => l.id);
   const invRows = lotIds.length
     ? await db.select().from(inventory).where(inArray(inventory.lotId, lotIds))
     : [];
-  return { product, tiers, lots: productLots, inventoryByLot: new Map(invRows.map((r) => [r.lotId, r])), customerPrices: customerPricesRows, categories: allCategories };
+  return { product, tiers, lots: productLots, inventoryByLot: new Map(invRows.map((r) => [r.lotId, r])), customerPrices: customerPricesRows, categories: allCategories, offers: offerRows };
 }
 
 export type ProductUpdateInput = {
@@ -235,9 +261,23 @@ export type ProductUpdateInput = {
   careInstructionsFa?: string | null;
   status: string;
   isFeatured: boolean;
+  minSalePriceToman?: number | null;
 };
 
 export async function updateAdminProduct(db: Db, actorUserId: string, productId: string, input: ProductUpdateInput) {
+  // Raising the floor above an existing tier/customer price is blocked —
+  // fix the low prices first (owner decision: hard block below the floor).
+  if (input.minSalePriceToman != null) {
+    const [tierRows, custRows] = await Promise.all([
+      db.select({ priceToman: priceTiers.priceToman, unit: priceTiers.unit }).from(priceTiers).where(eq(priceTiers.productId, productId)),
+      db.select({ priceToman: customerPrices.priceToman, unit: customerPrices.unit }).from(customerPrices).where(eq(customerPrices.productId, productId)),
+    ]);
+    // Sample prices are promotional (below cost by design) and exempt from the floor.
+    const below = [...tierRows, ...custRows].some(
+      (r) => r.unit !== 'sample' && r.priceToman < (input.minSalePriceToman as number),
+    );
+    if (below) throw new MinPriceViolationError(MIN_PRICE_MESSAGE);
+  }
   const [row] = await db
     .update(products)
     .set({ ...input, updatedAt: new Date() })
@@ -259,6 +299,15 @@ export type TierRowInput = { audience: string; unit: string; minQty: number; pri
 
 /** Replace-all tier sets for a product (validated by caller). Audited. */
 export async function replaceProductTiers(db: Db, actorUserId: string, productId: string, rows: TierRowInput[]) {
+  const [product] = await db
+    .select({ minSalePriceToman: products.minSalePriceToman })
+    .from(products)
+    .where(eq(products.id, productId))
+    .limit(1);
+  for (const r of rows) {
+    if (r.unit === 'sample') continue;
+    assertAboveMinPrice(product?.minSalePriceToman ?? null, r.priceToman);
+  }
   const seen = new Set<string>();
   const valid = rows.filter((r) => {
     const key = `${r.audience}|${r.unit}|${r.minQty}`;
@@ -288,7 +337,7 @@ export async function replaceProductTiers(db: Db, actorUserId: string, productId
 export async function createAdminLot(
   db: Db,
   actorUserId: string,
-  input: { productId: string; lotNo: string; receivedQty: number; purchaseUnitCostToman?: number | null; qcStatus: 'pending' | 'passed' | 'failed'; supplierId?: string | null },
+  input: { productId: string; lotNo: string; receivedQty: number; purchaseUnitCostToman?: number | null; qcStatus: 'pending' | 'passed' | 'failed'; supplierId?: string | null; locationFa?: string | null },
 ) {
   const [lot] = await db
     .insert(lots)
@@ -299,6 +348,7 @@ export async function createAdminLot(
       receivedQty: input.receivedQty,
       purchaseUnitCostToman: input.purchaseUnitCostToman ?? null,
       qcStatus: input.qcStatus,
+      locationFa: input.locationFa ?? null,
       receivedAt: new Date(),
     })
     .returning();
@@ -382,6 +432,14 @@ export async function setCustomerPrice(
   actorUserId: string,
   input: { customerId: string; productId: string; unit: string; priceToman: number },
 ) {
+  const [product] = await db
+    .select({ minSalePriceToman: products.minSalePriceToman })
+    .from(products)
+    .where(eq(products.id, input.productId))
+    .limit(1);
+  if (input.unit !== 'sample') {
+    assertAboveMinPrice(product?.minSalePriceToman ?? null, input.priceToman);
+  }
   const [row] = await db
     .insert(customerPrices)
     .values(input)
@@ -409,6 +467,318 @@ export async function deleteCustomerPrice(db: Db, actorUserId: string, id: strin
       entityType: 'customer',
       entityId: row.customerId,
       meta: { productId: row.productId, unit: row.unit },
+    });
+  }
+  return row ?? null;
+}
+
+/* ------------------------------------------------------- suppliers/offers */
+
+export type SupplierInput = {
+  name: string;
+  contactName?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  paymentTerms?: string | null;
+  leadTimeDays?: number | null;
+  reliabilityNotes?: string | null;
+};
+
+export async function listSuppliers(db: Db) {
+  const [rows, counts] = await Promise.all([
+    db.select().from(suppliers).orderBy(suppliers.name),
+    db
+      .select({ supplierId: supplierOffers.supplierId, count: count() })
+      .from(supplierOffers)
+      .groupBy(supplierOffers.supplierId),
+  ]);
+  const countBySupplier = new Map(counts.map((c) => [c.supplierId, c.count]));
+  return rows.map((supplier) => ({ supplier, offersCount: countBySupplier.get(supplier.id) ?? 0 }));
+}
+
+export async function getSupplierDetail(db: Db, supplierId: string) {
+  const [supplier] = await db.select().from(suppliers).where(eq(suppliers.id, supplierId)).limit(1);
+  if (!supplier) return null;
+  const offers = await db
+    .select({ offer: supplierOffers, product: products })
+    .from(supplierOffers)
+    .innerJoin(products, eq(supplierOffers.productId, products.id))
+    .where(eq(supplierOffers.supplierId, supplierId))
+    .orderBy(products.sku);
+  return { supplier, offers };
+}
+
+export async function createSupplier(db: Db, actorUserId: string, input: SupplierInput) {
+  const [row] = await db.insert(suppliers).values(input).returning();
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action: 'supplier_created',
+    entityType: 'supplier',
+    entityId: row.id,
+    meta: { name: row.name },
+  });
+  return row;
+}
+
+export async function updateSupplier(db: Db, actorUserId: string, supplierId: string, input: SupplierInput) {
+  const [row] = await db
+    .update(suppliers)
+    .set({ ...input, updatedAt: new Date() })
+    .where(eq(suppliers.id, supplierId))
+    .returning();
+  if (row) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'supplier_updated',
+      entityType: 'supplier',
+      entityId: supplierId,
+      meta: { name: row.name },
+    });
+  }
+  return row ?? null;
+}
+
+export type OfferInput = {
+  productId: string;
+  supplierId: string;
+  source: string;
+  purchasePriceToman?: number | null;
+  reportedAvailableQty?: number | null;
+  minPurchaseQty: number;
+  leadTimeDays?: number | null;
+  notes?: string | null;
+};
+
+export async function createOffer(db: Db, actorUserId: string, input: OfferInput) {
+  const [row] = await db
+    .insert(supplierOffers)
+    .values({ ...input, verificationStatus: 'pending', lastVerifiedAt: null })
+    .returning();
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action: 'supplier_offer_created',
+    entityType: 'supplier_offer',
+    entityId: row.id,
+    meta: { productId: row.productId, supplierId: row.supplierId, reportedAvailableQty: row.reportedAvailableQty },
+  });
+  return row;
+}
+
+export async function updateOffer(
+  db: Db,
+  actorUserId: string,
+  offerId: string,
+  input: Omit<OfferInput, 'productId' | 'supplierId'>,
+) {
+  const [row] = await db
+    .update(supplierOffers)
+    .set({ ...input, updatedAt: new Date() })
+    .where(eq(supplierOffers.id, offerId))
+    .returning();
+  if (row) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'supplier_offer_updated',
+      entityType: 'supplier_offer',
+      entityId: offerId,
+      meta: { reportedAvailableQty: row.reportedAvailableQty, purchasePriceToman: row.purchasePriceToman },
+    });
+  }
+  return row ?? null;
+}
+
+/** Verification decision — verified offers stamp lastVerifiedAt (freshness window applies). */
+export async function setOfferVerification(
+  db: Db,
+  actorUserId: string,
+  offerId: string,
+  status: 'pending' | 'verified' | 'rejected',
+) {
+  const [row] = await db
+    .update(supplierOffers)
+    .set({
+      verificationStatus: status,
+      lastVerifiedAt: status === 'verified' ? new Date() : null,
+      updatedAt: new Date(),
+    })
+    .where(eq(supplierOffers.id, offerId))
+    .returning();
+  if (row) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: `supplier_offer_${status === 'verified' ? 'verified' : status === 'rejected' ? 'rejected' : 'reset_pending'}`,
+      entityType: 'supplier_offer',
+      entityId: offerId,
+      meta: { productId: row.productId, supplierId: row.supplierId, reportedAvailableQty: row.reportedAvailableQty },
+    });
+  }
+  return row ?? null;
+}
+
+/* ------------------------------------------------------------ admin orders */
+
+export type AdminOrderFilters = { status?: string; q?: string };
+
+export async function listAdminOrders(db: Db, filters: AdminOrderFilters, limit = 60) {
+  const conditions = [];
+  if (filters.status) conditions.push(eq(orders.status, filters.status));
+  if (filters.q) {
+    const pattern = `%${filters.q}%`;
+    conditions.push(
+      or(
+        ilike(orders.trackingCode, pattern),
+        ilike(customers.businessName, pattern),
+        ilike(users.phone, pattern),
+      ) ?? sql`true`,
+    );
+  }
+  return db
+    .select({
+      order: orders,
+      businessName: customers.businessName,
+      customerType: customers.type,
+      phone: users.phone,
+      customerName: users.name,
+    })
+    .from(orders)
+    .innerJoin(customers, eq(orders.customerId, customers.id))
+    .leftJoin(users, eq(orders.userId, users.id))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(orders.createdAt))
+    .limit(limit);
+}
+
+export async function getAdminOrder(db: Db, orderId: string) {
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!order) return null;
+  const [itemRows, customerRows, paymentRows] = await Promise.all([
+    db
+      .select({ item: orderItems, sku: products.sku, nameFa: products.nameFa })
+      .from(orderItems)
+      .innerJoin(products, eq(orderItems.productId, products.id))
+      .where(eq(orderItems.orderId, orderId))
+      .orderBy(orderItems.id),
+    db
+      .select({ customer: customers, user: users })
+      .from(customers)
+      .leftJoin(users, eq(customers.userId, users.id))
+      .where(eq(customers.id, order.customerId))
+      .limit(1),
+    db.select().from(payments).where(eq(payments.orderId, orderId)).orderBy(payments.createdAt),
+  ]);
+  return { order, items: itemRows, customer: customerRows[0] ?? null, payments: paymentRows };
+}
+
+export type AdminOrderUpdateInput = {
+  status?: string;
+  carrierFa?: string | null;
+  trackingCode?: string | null;
+};
+
+export async function updateAdminOrder(
+  db: Db,
+  actorUserId: string,
+  orderId: string,
+  input: AdminOrderUpdateInput,
+) {
+  const [current] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!current) return null;
+  const now = new Date();
+  const set: Partial<typeof orders.$inferInsert> = { updatedAt: now };
+  if (input.status !== undefined) set.status = input.status;
+  if (input.carrierFa !== undefined) set.carrierFa = input.carrierFa;
+  if (input.trackingCode !== undefined) set.trackingCode = input.trackingCode;
+  if (input.status === 'shipped' && !current.shippedAt) set.shippedAt = now;
+  if (input.status === 'delivered') {
+    if (!current.shippedAt) set.shippedAt = now;
+    if (!current.deliveredAt) set.deliveredAt = now;
+  }
+  const [row] = await db.update(orders).set(set).where(eq(orders.id, orderId)).returning();
+  if (input.status !== undefined && input.status !== current.status) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'order_status_changed',
+      entityType: 'order',
+      entityId: orderId,
+      meta: { from: current.status, to: input.status },
+    });
+  }
+  const trackingChanged =
+    (input.carrierFa !== undefined && (input.carrierFa ?? null) !== (current.carrierFa ?? null)) ||
+    (input.trackingCode !== undefined && (input.trackingCode ?? null) !== (current.trackingCode ?? null));
+  if (trackingChanged) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'order_tracking_updated',
+      entityType: 'order',
+      entityId: orderId,
+      meta: { carrierFa: row?.carrierFa ?? null, trackingCode: row?.trackingCode ?? null },
+    });
+  }
+  return row ?? null;
+}
+
+/** Record a manual payment (gateway still disabled) and refresh paymentStatus. */
+export async function recordManualPayment(
+  db: Db,
+  actorUserId: string,
+  orderId: string,
+  input: { amountToman: number; note?: string | null },
+) {
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!order) return null;
+  const [payment] = await db
+    .insert(payments)
+    .values({
+      orderId,
+      provider: 'manual',
+      providerRef: input.note ?? null,
+      amountToman: input.amountToman,
+      status: 'paid',
+    })
+    .returning();
+  const paidRows = await db
+    .select({ amountToman: payments.amountToman })
+    .from(payments)
+    .where(and(eq(payments.orderId, orderId), eq(payments.status, 'paid')));
+  const paidSum = paidRows.reduce((sum, r) => sum + r.amountToman, 0);
+  await db
+    .update(orders)
+    .set({ paymentStatus: paidSum >= order.totalToman ? 'paid' : 'pending', updatedAt: new Date() })
+    .where(eq(orders.id, orderId));
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action: 'payment_recorded_manual',
+    entityType: 'order',
+    entityId: orderId,
+    meta: { amountToman: input.amountToman, paidSum, totalToman: order.totalToman },
+  });
+  return payment;
+}
+
+/* ---------------------------------------------------------- credit terms */
+
+export async function setCustomerCreditTerms(
+  db: Db,
+  actorUserId: string,
+  customerId: string,
+  input: { creditLimitToman: number | null; monthlyQuotaToman: number | null; creditTermsFa: string | null },
+) {
+  const [row] = await db
+    .update(customers)
+    .set({ ...input, updatedAt: new Date() })
+    .where(eq(customers.id, customerId))
+    .returning();
+  if (row) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'customer_credit_terms_updated',
+      entityType: 'customer',
+      entityId: customerId,
+      meta: {
+        creditLimitToman: row.creditLimitToman,
+        monthlyQuotaToman: row.monthlyQuotaToman,
+      },
     });
   }
   return row ?? null;

@@ -129,3 +129,89 @@ export async function getPassedLots(db: Db, productId: string) {
     .from(lots)
     .where(and(eq(lots.productId, productId), eq(lots.qcStatus, 'passed')));
 }
+
+/* ------------------------------------------------------------------ */
+/* Sellable stock (System 4): verified physical + verified supplier   */
+/* ------------------------------------------------------------------ */
+
+/** Supplier stock counts as verified for this many days after admin verification. */
+export const SUPPLIER_VERIFIED_DAYS = 7;
+
+export type SellableStock = {
+  /** QC-passed physical on-hand minus reserved (warehouse truth). */
+  physicalQty: number;
+  /** Supplier-reported qty from verified+fresh offers only. */
+  supplierQty: number;
+  /** physicalQty + supplierQty — total that can actually be supplied. */
+  sellableQty: number;
+};
+
+/** Pure freshness/verification rule for a supplier offer (unit-tested). */
+export function isVerifiedFreshOffer(
+  offer: {
+    verificationStatus?: string | null;
+    lastVerifiedAt?: Date | string | null;
+    reportedAvailableQty?: number | null;
+  },
+  now: Date = new Date(),
+): boolean {
+  if (offer.verificationStatus !== 'verified') return false;
+  if (offer.reportedAvailableQty == null || offer.reportedAvailableQty <= 0) return false;
+  if (!offer.lastVerifiedAt) return false;
+  const verifiedAt = new Date(offer.lastVerifiedAt).getTime();
+  if (Number.isNaN(verifiedAt)) return false;
+  const ageMs = now.getTime() - verifiedAt;
+  return ageMs >= 0 && ageMs <= SUPPLIER_VERIFIED_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * Sellable stock per product: QC-passed physical inventory plus
+ * supplier-reported quantities from offers an admin verified within the
+ * freshness window. Unverified/expired offers never contribute, and the
+ * breakdown is always kept separate so supplier stock is never presented
+ * as warehouse stock.
+ */
+export async function getSellableMap(
+  db: Db,
+  productIds: string[],
+): Promise<Map<string, SellableStock>> {
+  const result = new Map<string, SellableStock>();
+  if (productIds.length === 0) return result;
+  const [qtyMap, offerRows] = await Promise.all([
+    physicalQtyByProduct(db, productIds),
+    db
+      .select({
+        productId: supplierOffers.productId,
+        source: supplierOffers.source,
+        reportedAvailableQty: supplierOffers.reportedAvailableQty,
+        verificationStatus: supplierOffers.verificationStatus,
+        lastVerifiedAt: supplierOffers.lastVerifiedAt,
+      })
+      .from(supplierOffers)
+      .where(inArray(supplierOffers.productId, productIds)),
+  ]);
+  const supplierByProduct = new Map<string, number>();
+  const now = new Date();
+  for (const row of offerRows) {
+    if (row.source !== 'supplier' && row.source !== 'consignment') continue;
+    if (!isVerifiedFreshOffer(row, now)) continue;
+    supplierByProduct.set(
+      row.productId,
+      (supplierByProduct.get(row.productId) ?? 0) + (row.reportedAvailableQty ?? 0),
+    );
+  }
+  for (const id of productIds) {
+    const physicalQty = qtyMap.get(id) ?? 0;
+    const supplierQty = supplierByProduct.get(id) ?? 0;
+    result.set(id, { physicalQty, supplierQty, sellableQty: physicalQty + supplierQty });
+  }
+  return result;
+}
+
+export async function getSellableForProduct(
+  db: Db,
+  productId: string,
+): Promise<SellableStock> {
+  const map = await getSellableMap(db, [productId]);
+  return map.get(productId) ?? { physicalQty: 0, supplierQty: 0, sellableQty: 0 };
+}

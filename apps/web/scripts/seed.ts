@@ -53,6 +53,8 @@ const DEMO_PROFESSIONAL_USER = uid(5);
 const DEMO_WHOLESALE_APPROVED_USER = uid(6);
 const DEMO_PROFESSIONAL_CUSTOMER = uid(103);
 const DEMO_WHOLESALE_APPROVED_CUSTOMER = uid(104);
+const DEMO_REP_USER = uid(7);
+const DEMO_REP_CUSTOMER = uid(105);
 const SUP1 = uid(201);
 const SUP2 = uid(202);
 
@@ -83,6 +85,7 @@ export async function seed(db: Db) {
     { id: DEMO_WHOLESALE_USER, phone: '09120000004', email: 'wholesale@looma.local', name: 'خریدار عمده نمونه (دمو)', passwordHash: await hashPassword('demo1234'), role: 'wholesale' },
     { id: DEMO_PROFESSIONAL_USER, phone: '09120000005', email: 'pro@looma.local', name: 'خیاط نمونه (دمو)', passwordHash: await hashPassword('demo1234'), role: 'customer' },
     { id: DEMO_WHOLESALE_APPROVED_USER, phone: '09120000006', email: 'wholesale-approved@looma.local', name: 'فروشگاه عمده نمونه (دمو)', passwordHash: await hashPassword('demo1234'), role: 'wholesale' },
+    { id: DEMO_REP_USER, phone: '09120000007', email: 'rep@looma.local', name: 'نماینده فروش نمونه (دمو)', passwordHash: await hashPassword('demo1234'), role: 'wholesale' },
   ]);
 
   await db.insert(customers).values([
@@ -102,10 +105,19 @@ export async function seed(db: Db) {
       wholesaleStatus: 'approved', businessName: 'فروشگاه پارچه نمونه (دمو)', contactPerson: 'مدیر خرید نمونه',
       activityType: 'فروش پارچه', city: 'مشهد', salesRepId: SALES,
     },
+    {
+      id: DEMO_REP_CUSTOMER, userId: DEMO_REP_USER, type: 'representative',
+      wholesaleStatus: 'approved', businessName: 'نمایندگی فروش نمونه (دمو)', contactPerson: 'مدیر نمایندگی نمونه',
+      activityType: 'نمایندگی فروش پارچه', city: 'تهران', salesRepId: SALES,
+      creditLimitToman: 50000000, monthlyQuotaToman: null,
+      creditTermsFa: 'تسویه پس از تحویل کالا (نمایشی).',
+    },
   ]);
 
   await db.insert(addresses).values([
     { customerId: DEMO_CUSTOMER, title: 'خانه', province: 'تهران', city: 'تهران', postalCode: '1234567890', line: 'نشانی نمونه نمایشی', phone: '09120000003', isDefault: true },
+    { customerId: DEMO_REP_CUSTOMER, title: 'دفتر نمایندگی', province: 'تهران', city: 'تهران', postalCode: '1234567890', line: 'نشانی نمایندگی نمونه نمایشی', phone: '09120000007', isDefault: true },
+    { customerId: DEMO_WHOLESALE_APPROVED_CUSTOMER, title: 'فروشگاه', province: 'خراسان رضوی', city: 'مشهد', postalCode: '1234567890', line: 'نشانی فروشگاه نمونه نمایشی', phone: '09120000006', isDefault: true },
   ]);
 
   await db.insert(suppliers).values([
@@ -195,7 +207,7 @@ export async function seed(db: Db) {
       categoryId: uid(316), supplierId: null, brandName: 'LOOMA', composition: 'پلی‌استر ۱۰۰٪ (نمایشی)', widthCm: 90, gsm: 85,
       weaveType: 'ژاکارد', colorFa: 'سرمه‌ای طلایی', colorCode: '#22344A', pattern: 'ژاکارد', texture: 'نرم', applicationFa: 'روسری',
       originCountry: null, moq: 1, sellingUnits: ['piece', 'sample'], sampleAvailable: true,
-      careInstructionsFa: 'شستشو با دست و آب سرد (نمایشی).', status: 'active', isFeatured: true, isDemo: true,
+      careInstructionsFa: 'شستشو با دست و آب سرد (نمایشی).', status: 'active', isFeatured: true, isDemo: true, minSalePriceToman: 300000,
     },
     {
       id: uid(410), sku: 'LM-SC-4002', supplySourceType: 'looma_exclusive', slug: 'demo-patterned-scarf', nameFa: 'روسری طرح‌دار تولید اختصاصی — نمایشی', nameEn: 'Demo Patterned Scarf (LOOMA Exclusive)',
@@ -284,7 +296,7 @@ export async function seed(db: Db) {
 
   // Supplier offers (reported availability — never on-hand)
   await db.insert(supplierOffers).values([
-    { productId: uid(401), supplierId: SUP1, source: 'supplier', purchasePriceToman: 310000, reportedAvailableQty: 500, minPurchaseQty: 50, leadTimeDays: 3, lastVerifiedAt: new Date() },
+    { productId: uid(401), supplierId: SUP1, source: 'supplier', purchasePriceToman: 310000, reportedAvailableQty: 500, minPurchaseQty: 50, leadTimeDays: 3, lastVerifiedAt: new Date(), verificationStatus: 'verified' },
     { productId: uid(403), supplierId: SUP2, source: 'supplier', purchasePriceToman: 265000, reportedAvailableQty: 300, minPurchaseQty: 60, leadTimeDays: 7, lastVerifiedAt: new Date() },
     { productId: uid(405), supplierId: SUP2, source: 'made_to_order', purchasePriceToman: 98000, reportedAvailableQty: null, minPurchaseQty: 100, leadTimeDays: 14, lastVerifiedAt: new Date() },
     { productId: uid(411), supplierId: SUP2, source: 'supplier', purchasePriceToman: 145000, reportedAvailableQty: 400, minPurchaseQty: 50, leadTimeDays: 5, lastVerifiedAt: new Date() },
@@ -303,7 +315,7 @@ export async function seed(db: Db) {
     { id: uid(608), productId: uid(410), supplierId: null, lotNo: 'L-SC-02', receivedQty: 80, purchaseUnitCostToman: 265000, qcStatus: 'passed' },
     { id: uid(609), productId: uid(412), supplierId: null, lotNo: 'L-SC-03', receivedQty: 60, purchaseUnitCostToman: 340000, qcStatus: 'passed' },
   ];
-  await db.insert(lots).values(lotRows.map((l) => ({ ...l, receivedAt: new Date() })));
+  await db.insert(lots).values(lotRows.map((l) => ({ ...l, receivedAt: new Date(), locationFa: 'انبار مرکزی (نمایشی)' })));
 
   const invRows = lotRows.filter((l) => l.qcStatus === 'passed').map((l, i) => ({
     id: uid(700 + i), productId: l.productId, lotId: l.id, source: 'physical' as const,

@@ -1,13 +1,15 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/db/client';
-import { addNoteAction, deleteCustomerPriceAction, setClassificationAction, setCustomerPriceAction } from '../../actions';
+import { addNoteAction, deleteCustomerPriceAction, setClassificationAction, setCreditTermsAction, setCustomerPriceAction } from '../../actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/typography';
 import { formatDateFa, formatDateTimeFa, formatNumber, formatToman } from '@/lib/format';
 import { getAdminCustomer, listCustomerPrices } from '@/modules/admin/service';
 import { listProducts } from '@/modules/catalog/service';
+import { accountLevelForCustomer } from '@/modules/customers/service';
+import { getCustomerDebt } from '@/modules/orders/service';
 import { SELLING_UNIT_LABELS_FA, type SellingUnit } from '@/modules/catalog/types';
 import {
   CUSTOMER_TYPE_LABELS_FA,
@@ -24,16 +26,21 @@ const labelClass = 'mb-1.5 block text-sm font-bold text-charcoal';
 
 export default async function AdminCustomerDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
   const { id } = await params;
+  const { error } = await searchParams;
   const db = await getDb();
   const detail = await getAdminCustomer(db, id);
   if (!detail) notFound();
   const { customer: c, user, orders, notes } = detail;
   const customerPrices = await listCustomerPrices(db, c.id);
   const { items: productOptions } = await listProducts(db, { pageSize: 100 });
+  const level = accountLevelForCustomer(c);
+  const debt = await getCustomerDebt(db, c.id);
 
   return (
     <div className="space-y-8">
@@ -45,7 +52,14 @@ export default async function AdminCustomerDetailPage({
             {WHOLESALE_STATUS_LABELS_FA[c.wholesaleStatus as WholesaleStatus] ?? c.wholesaleStatus}
           </Badge>
         )}
+        <Badge tone="neutral">سطح {formatNumber(level.level)} — {level.labelFa}</Badge>
       </div>
+
+      {error === 'min_price' && (
+        <p role="alert" className="rounded-lg border border-error/40 bg-error/10 px-4 py-3 text-sm font-bold text-error">
+          قیمت اختصاصی واردشده کمتر از حداقل قیمت مجاز فروش آن کالا است و ذخیره نشد.
+        </p>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section aria-label="طبقه‌بندی مشتری" className="rounded-xl border border-hairline bg-white p-6">
@@ -89,7 +103,34 @@ export default async function AdminCustomerDetailPage({
           </dl>
         </section>
 
-        <section aria-label="یادداشت داخلی" className="rounded-xl border border-hairline bg-white p-6">
+              <section className="rounded-xl border border-hairline bg-white p-6">
+        <Heading as="h3">شرایط اعتباری و سهمیه (سطح ۳)</Heading>
+        <Text tone="muted" className="mt-2 leading-7">
+          سقف اعتبار و سهمیه خرید ماهانه این مشتری؛ خالی گذاشتن هر فیلد یعنی محدودیتی در آن بخش ثبت نشده است.
+          بدهی فعلی: <span className="font-extrabold text-charcoal">{formatToman(debt.debtToman)}</span>
+          {debt.monthlyQuotaToman != null && <> · مصرف این ماه: {formatToman(debt.monthSpentToman)} از {formatToman(debt.monthlyQuotaToman)}</>}
+        </Text>
+        <form action={setCreditTermsAction} className="mt-4 grid gap-4 sm:grid-cols-2">
+          <input type="hidden" name="customerId" value={c.id} />
+          <div>
+            <label htmlFor="creditLimitToman" className={labelClass}>سقف اعتبار (تومان)</label>
+            <input id="creditLimitToman" name="creditLimitToman" type="number" min={0} step={1} defaultValue={c.creditLimitToman ?? ''} className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="monthlyQuotaToman" className={labelClass}>سهمیه خرید ماهانه (تومان)</label>
+            <input id="monthlyQuotaToman" name="monthlyQuotaToman" type="number" min={0} step={1} defaultValue={c.monthlyQuotaToman ?? ''} className={inputClass} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="creditTermsFa" className={labelClass}>شرایط اختصاصی</label>
+            <textarea id="creditTermsFa" name="creditTermsFa" rows={2} defaultValue={c.creditTermsFa ?? ''} className={`${inputClass} h-auto py-3`} />
+          </div>
+          <div className="sm:col-span-2">
+            <Button type="submit" variant="outline">ثبت شرایط اعتباری</Button>
+          </div>
+        </form>
+      </section>
+
+<section aria-label="یادداشت داخلی" className="rounded-xl border border-hairline bg-white p-6">
           <Heading as="h3">یادداشت داخلی فروش</Heading>
           <form action={addNoteAction} className="mt-4">
             <input type="hidden" name="customerId" value={c.id} />

@@ -61,6 +61,10 @@ export const customers = pgTable('customers', {
   approxMonthlyVolume: text('approx_monthly_volume'), // حجم خرید تقریبی (متن آزاد)
   businessDescription: text('business_description'),
   salesRepId: uuid('sales_rep_id').references(() => users.id, { onDelete: 'set null' }),
+  // Level-3 representative terms (admin-managed; NULL = not configured/unlimited)
+  creditLimitToman: integer('credit_limit_toman'),
+  monthlyQuotaToman: integer('monthly_quota_toman'),
+  creditTermsFa: text('credit_terms_fa'),
   notes: text('notes'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -156,6 +160,8 @@ export const products = pgTable(
     moq: integer('moq').notNull().default(1),
     sellingUnits: jsonb('selling_units').notNull().default(['meter']), // meter|roll|piece|sample
     sampleAvailable: boolean('sample_available').notNull().default(false),
+    // Margin floor: prices below this are blocked in admin (tiers + customer prices)
+    minSalePriceToman: integer('min_sale_price_toman'),
     careInstructionsFa: text('care_instructions_fa'),
     techSpecs: jsonb('tech_specs'),
     status: text('status').notNull().default('active'), // active|draft|archived
@@ -243,6 +249,8 @@ export const supplierOffers = pgTable(
     minPurchaseQty: integer('min_purchase_qty').notNull().default(1),
     leadTimeDays: integer('lead_time_days'),
     lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true }),
+    // pending|verified|rejected — only verified+fresh offers count as sellable
+    verificationStatus: text('verification_status').notNull().default('pending'),
     notes: text('notes'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -260,6 +268,7 @@ export const lots = pgTable(
     receivedQty: integer('received_qty').notNull().default(0),
     purchaseUnitCostToman: integer('purchase_unit_cost_toman'),
     qcStatus: text('qc_status').notNull().default('pending'), // pending|passed|failed
+    locationFa: text('location_fa'), // محل نگهداری (انبار مرکزی، …)
     receivedAt: timestamp('received_at', { withTimezone: true }),
     notes: text('notes'),
     createdAt: createdAt(),
@@ -342,6 +351,9 @@ export const orders = pgTable(
     paymentStatus: text('payment_status').notNull().default('unpaid'), // unpaid|pending|paid|failed|refunded
     shippingMethod: text('shipping_method'),
     trackingCode: text('tracking_code'),
+    carrierFa: text('carrier_fa'),
+    shippedAt: timestamp('shipped_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
     addressSnapshot: jsonb('address_snapshot'),
     customerNote: text('customer_note'),
     createdAt: createdAt(),

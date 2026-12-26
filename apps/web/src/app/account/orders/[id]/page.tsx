@@ -5,7 +5,7 @@ import { reorderAction } from '../../actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/typography';
-import { formatDateTimeFa, formatToman } from '@/lib/format';
+import { formatDateFa, formatDateTimeFa, formatToman } from '@/lib/format';
 import { getSessionCustomer } from '@/lib/auth';
 import { getOrderForCustomer } from '@/modules/orders/service';
 import { ORDER_STATUS_LABELS_FA } from '@/modules/orders/types';
@@ -60,6 +60,13 @@ export default async function OrderDetailPage({
               کد رهگیری: <span className="font-mono font-bold text-charcoal ltr-id">{order.trackingCode}</span>
             </span>
           )}
+          {order.carrierFa && (
+            <span>
+              شرکت حمل: <span className="font-bold text-charcoal">{order.carrierFa}</span>
+            </span>
+          )}
+          {order.shippedAt && <span>ارسال‌شده در {formatDateFa(order.shippedAt)}</span>}
+          {order.deliveredAt && <span>تحویل‌شده در {formatDateFa(order.deliveredAt)}</span>}
         </p>
       </div>
 
