@@ -336,9 +336,15 @@ export async function seed(db: Db) {
 
   await db.insert(articles).values([
     {
-      slug: 'fabric-selection-guide-demo', titleFa: 'راهنمای انتخاب پارچه مبلی (نمایشی)',
+      slug: 'fabric-selection-guide-demo', titleFa: 'راهنمای انتخاب پارچه مبلی (نمایشی)', audience: 'b2c',
       excerptFa: 'نسخه نمایشی برای توسعه — محتوای آموزشی واقعی در فاز محتوا.',
       bodyFa: 'این متن نمایشی است و برای توسعه قالب وبلاگ لوما نوشته شده است. محتوای آموزشی واقعی توسط تیم محتوا در پنل مدیریت منتشر می‌شود.',
+      status: 'published', isDemo: true, publishedAt: new Date(),
+    },
+    {
+      slug: 'wholesale-buying-guide-demo', titleFa: 'راهنمای خرید عمده پارچه و روسری (نمایشی)', audience: 'b2b',
+      excerptFa: 'نسخه نمایشی برای توسعه — راهنمای خرید عمده برای مغازه‌داران و تولیدی‌ها.',
+      bodyFa: 'این متن نمایشی مسیر تجاری (B2B) مجله لوما است: حداقل خرید، پلکان‌های قیمت همکاری، شرایط تسویه نمایندگان و نحوه ثبت استعلام عمده. محتوای واقعی توسط تیم فروش در پنل مدیریت منتشر می‌شود.',
       status: 'published', isDemo: true, publishedAt: new Date(),
     },
   ]);

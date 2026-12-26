@@ -377,6 +377,7 @@ export const orderItems = pgTable(
     unitPriceToman: integer('unit_price_toman').notNull(),
     lineTotalToman: integer('line_total_toman').notNull(),
     purchaseCostToman: integer('purchase_cost_toman'), // per-unit cost at allocation (profit)
+    supplierId: uuid('supplier_id').references(() => suppliers.id, { onDelete: 'set null' }), // snapshot for per-supplier profit
     supplySource: text('supply_source').notNull().default('physical'),
     verificationStatus: text('verification_status').notNull().default('not_required'), // not_required|pending|verified|rejected
     createdAt: createdAt(),
@@ -460,6 +461,7 @@ export const articles = pgTable('articles', {
   excerptFa: text('excerpt_fa'),
   bodyFa: text('body_fa').notNull(),
   status: text('status').notNull().default('draft'), // draft|published
+  audience: text('audience').notNull().default('all'), // all|b2c|b2b — content path (consumer/business)
   isDemo: boolean('is_demo').notNull().default(false),
   publishedAt: timestamp('published_at', { withTimezone: true }),
   createdAt: createdAt(),

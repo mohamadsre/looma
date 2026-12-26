@@ -7,15 +7,19 @@ import { getDb } from '@/db/client';
 import { getSessionUser } from '@/lib/auth';
 import {
   addCustomerNote,
+  addProductMedia,
   createAdminLot,
   createOffer,
   createSupplier,
   deleteCustomerPrice,
+  deleteProductMedia,
   isAdminRole,
   MinPriceViolationError,
   priceQuotation,
   recordManualPayment,
   replaceProductTiers,
+  setArticleAudience,
+  setArticleStatus,
   setCustomerClassification,
   setCustomerCreditTerms,
   setCustomerPrice,
@@ -529,4 +533,76 @@ export async function setCreditTermsAction(formData: FormData) {
     creditTermsFa: d.creditTermsFa ?? null,
   });
   revalidatePath(`/admin/customers/${d.customerId}`);
+}
+
+/* ---------------------------------------------------------- product media */
+
+const mediaAddSchema = z.object({
+  productId: z.string().uuid(),
+  kind: z.enum(['image', 'macro', 'video']),
+  url: z.string().trim().url().max(2000),
+  altFa: z.string().trim().max(300).optional(),
+});
+
+export async function addMediaAction(formData: FormData) {
+  const parsed = mediaAddSchema.safeParse({
+    productId: formData.get('productId'),
+    kind: formData.get('kind'),
+    url: formData.get('url'),
+    altFa: formData.get('altFa') || undefined,
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  await addProductMedia(db, user.id, parsed.data.productId, {
+    kind: parsed.data.kind,
+    url: parsed.data.url,
+    altFa: parsed.data.altFa ?? null,
+  });
+  revalidatePath(`/admin/products/${parsed.data.productId}`);
+}
+
+const mediaDeleteSchema = z.object({ mediaId: z.string().uuid() });
+
+export async function deleteMediaAction(formData: FormData) {
+  const parsed = mediaDeleteSchema.safeParse({ mediaId: formData.get('mediaId') });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const row = await deleteProductMedia(db, user.id, parsed.data.mediaId);
+  if (row) revalidatePath(`/admin/products/${row.productId}`);
+}
+
+/* --------------------------------------------------------------- articles */
+
+const articleAudienceSchema = z.object({
+  articleId: z.string().uuid(),
+  audience: z.enum(['all', 'b2c', 'b2b']),
+});
+
+export async function setArticleAudienceAction(formData: FormData) {
+  const parsed = articleAudienceSchema.safeParse({
+    articleId: formData.get('articleId'),
+    audience: formData.get('audience'),
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  await setArticleAudience(db, user.id, parsed.data.articleId, parsed.data.audience);
+  revalidatePath('/admin/articles');
+  revalidatePath('/blog');
+}
+
+const articleStatusSchema = z.object({
+  articleId: z.string().uuid(),
+  status: z.enum(['draft', 'published']),
+});
+
+export async function setArticleStatusAction(formData: FormData) {
+  const parsed = articleStatusSchema.safeParse({
+    articleId: formData.get('articleId'),
+    status: formData.get('status'),
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  await setArticleStatus(db, user.id, parsed.data.articleId, parsed.data.status);
+  revalidatePath('/admin/articles');
+  revalidatePath('/blog');
 }

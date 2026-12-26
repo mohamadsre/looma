@@ -52,6 +52,7 @@ export default function WholesalePage() {
           <div className="mt-8 flex flex-wrap gap-3">
             <Button href="/register" size="lg">ثبت‌نام و درخواست عمده</Button>
             <Button href="/shop" size="lg" variant="outline">مشاهده کاتالوگ</Button>
+            <Button href="/blog?audience=b2b" size="lg" variant="outline">مجله تجاری لوما</Button>
           </div>
         </Container>
       </section>

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Container } from '@/components/ui/container';
 import { Heading, Text } from '@/components/ui/typography';
 import { formatToman } from '@/lib/format';
+import { whatsappUrl } from '@/lib/site';
 import { getSessionCustomer } from '@/lib/auth';
 import { getCartView } from '@/modules/cart/service';
 import { audienceForCustomer } from '@/modules/customers/service';
@@ -29,6 +30,15 @@ export default async function CartPage() {
   }
 
   const view = cartId ? await getCartView(db, cartId, audience, customerId) : { items: [], subtotalToman: 0, hasUnpriced: false };
+
+  const whatsappHref =
+    view.items.length > 0
+      ? whatsappUrl(
+          `سلام لوما. سفارش من از سایت:\n${view.items
+            .map((i) => `- ${i.nameFa}${i.variantNameFa ? ` (${i.variantNameFa})` : ''}: ${i.qty} ${SELLING_UNIT_LABELS_FA[i.unit]}`)
+            .join('\n')}\nجمع اقلام: ${formatToman(view.subtotalToman)}`,
+        )
+      : null;
 
   return (
     <Container className="py-10 lg:py-14">
@@ -138,6 +148,16 @@ export default async function CartPage() {
             <Button size="lg" className="mt-6 w-full" href={session ? '/checkout' : '/login?next=/checkout'}>
               ادامه و تسویه خرید
             </Button>
+            {whatsappHref && (
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 flex w-full items-center justify-center rounded-lg border border-[#25D366]/70 bg-white px-4 py-3 text-sm font-bold text-[#128C4B] transition-colors hover:bg-[#25D366]/10"
+              >
+                ثبت سفارش از طریق واتساپ
+              </a>
+            )}
             <p className="mt-3 text-center text-xs leading-6 text-stone">
               برای تسویه وارد حساب خود شوید؛ پرداخت آنلاین پس از پیکربندی درگاه فعال می‌شود.
             </p>

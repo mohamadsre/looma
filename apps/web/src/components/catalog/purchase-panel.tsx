@@ -17,6 +17,10 @@ type PurchasePanelProps = {
   /** Server-resolved per-customer prices for this product (own account only). */
   customerPrices?: Partial<Record<SellingUnit, number>>;
   variants: VariantOption[];
+  /** WhatsApp order deep-link digits (env-configured; null hides the button). */
+  whatsappDigits?: string | null;
+  productNameFa?: string;
+  productSku?: string;
   unavailable: boolean;
   action: (formData: FormData) => void | Promise<void>;
 };
@@ -30,6 +34,9 @@ export function PurchasePanel({
   moq,
   customerPrices,
   variants,
+  whatsappDigits,
+  productNameFa,
+  productSku,
   unavailable,
   action,
 }: PurchasePanelProps) {
@@ -42,6 +49,11 @@ export function PurchasePanel({
   const tier = useMemo(() => pickTier(tiers, qty), [tiers, qty]);
   const overridePrice = customerPrices?.[unit] ?? null;
   const unitPrice = overridePrice ?? tier?.priceToman ?? null;
+  const whatsappHref = whatsappDigits
+    ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
+        `سلام لوما. برای «${productNameFa ?? 'این محصول'}»${productSku ? ` (${productSku})` : ''} به تعداد ${qty} ${SELLING_UNIT_LABELS_FA[unit]} می‌خواهم سفارش بدهم.`,
+      )}`
+    : null;
 
   return (
     <form action={action} className="rounded-xl border border-hairline bg-white p-5">
@@ -158,6 +170,16 @@ export function PurchasePanel({
       <Button type="submit" size="lg" className="w-full" disabled={unavailable || unitPrice == null}>
         {unavailable ? 'ناموجود — امکان سفارش نیست' : 'افزودن به سبد خرید'}
       </Button>
+      {whatsappHref && (
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-3 flex w-full items-center justify-center rounded-lg border border-[#25D366]/70 bg-white px-4 py-3 text-sm font-bold text-[#128C4B] transition-colors hover:bg-[#25D366]/10"
+        >
+          سفارش از طریق واتساپ
+        </a>
+      )}
       {unavailable && (
         <p className="mt-3 text-center text-xs text-stone">
           موجودی قطعی ثبت نشده است؛ پس از شارژ موجودی دوباره تلاش کنید.

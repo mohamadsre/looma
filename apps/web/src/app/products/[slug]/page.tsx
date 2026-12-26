@@ -25,7 +25,7 @@ import { supplySourceLabel } from '@/modules/catalog/types';
 import { JsonLd } from '@/components/seo/json-ld';
 import { CompareToggle } from '@/components/catalog/compare-toggle';
 import { DownloadIcon } from '@/components/ui/icons';
-import { SITE } from '@/lib/site';
+import { SITE, WHATSAPP_DIGITS } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -245,6 +245,9 @@ export default async function ProductPage({ params, searchParams }: Props) {
               units={units}
               tiersByUnit={tiersByUnit}
               customerPrices={customerPriceOverrides}
+              whatsappDigits={WHATSAPP_DIGITS}
+              productNameFa={p.nameFa}
+              productSku={p.sku}
               moq={p.moq}
               variants={variants.map((v) => ({ id: v.id, nameFa: v.nameFa, colorCode: v.colorCode, skuSuffix: v.skuSuffix }))}
               unavailable={p.availability.status === 'unavailable'}

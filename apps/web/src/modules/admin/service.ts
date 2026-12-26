@@ -1,6 +1,7 @@
 import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import {
+  articles,
   auditLogs,
   categories,
   customerFollowups,
@@ -13,6 +14,7 @@ import {
   orders,
   payments,
   priceTiers,
+  productMedia,
   products,
   quotationItems,
   quotations,
@@ -221,7 +223,7 @@ function assertAboveMinPrice(minSalePriceToman: number | null, priceToman: numbe
 export async function getAdminProduct(db: Db, productId: string) {
   const [product] = await db.select().from(products).where(eq(products.id, productId)).limit(1);
   if (!product) return null;
-  const [tiers, productLots, customerPricesRows, allCategories, offerRows] = await Promise.all([
+  const [tiers, productLots, customerPricesRows, allCategories, offerRows, mediaRows] = await Promise.all([
     db.select().from(priceTiers).where(eq(priceTiers.productId, productId)).orderBy(priceTiers.audience, priceTiers.unit, priceTiers.minQty),
     db.select().from(lots).where(eq(lots.productId, productId)).orderBy(desc(lots.receivedAt)),
     db.select().from(customerPrices).where(eq(customerPrices.productId, productId)),
@@ -232,12 +234,13 @@ export async function getAdminProduct(db: Db, productId: string) {
       .innerJoin(suppliers, eq(supplierOffers.supplierId, suppliers.id))
       .where(eq(supplierOffers.productId, productId))
       .orderBy(supplierOffers.verificationStatus, suppliers.name),
+    db.select().from(productMedia).where(eq(productMedia.productId, productId)).orderBy(productMedia.sortOrder),
   ]);
   const lotIds = productLots.map((l) => l.id);
   const invRows = lotIds.length
     ? await db.select().from(inventory).where(inArray(inventory.lotId, lotIds))
     : [];
-  return { product, tiers, lots: productLots, inventoryByLot: new Map(invRows.map((r) => [r.lotId, r])), customerPrices: customerPricesRows, categories: allCategories, offers: offerRows };
+  return { product, tiers, lots: productLots, inventoryByLot: new Map(invRows.map((r) => [r.lotId, r])), customerPrices: customerPricesRows, categories: allCategories, offers: offerRows, media: mediaRows };
 }
 
 export type ProductUpdateInput = {
@@ -781,5 +784,87 @@ export async function setCustomerCreditTerms(
       },
     });
   }
+  return row ?? null;
+}
+
+/* ---------------------------------------------------------- product media */
+
+export async function addProductMedia(
+  db: Db,
+  actorUserId: string,
+  productId: string,
+  input: { kind: string; url: string; altFa: string | null },
+) {
+  const existing = await db
+    .select({ id: productMedia.id })
+    .from(productMedia)
+    .where(eq(productMedia.productId, productId));
+  const [row] = await db
+    .insert(productMedia)
+    .values({ productId, kind: input.kind, url: input.url, altFa: input.altFa, sortOrder: existing.length })
+    .returning();
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action: 'admin_media_added',
+    entityType: 'product',
+    entityId: productId,
+    meta: { mediaId: row.id, kind: input.kind },
+  });
+  return row;
+}
+
+export async function deleteProductMedia(db: Db, actorUserId: string, mediaId: string) {
+  const [row] = await db.delete(productMedia).where(eq(productMedia.id, mediaId)).returning();
+  if (row) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'admin_media_deleted',
+      entityType: 'product',
+      entityId: row.productId,
+      meta: { mediaId, kind: row.kind },
+    });
+  }
+  return row ?? null;
+}
+
+/* --------------------------------------------------------------- articles */
+
+export async function setArticleAudience(db: Db, actorUserId: string, articleId: string, audience: string) {
+  const [row] = await db
+    .update(articles)
+    .set({ audience, updatedAt: new Date() })
+    .where(eq(articles.id, articleId))
+    .returning();
+  if (row) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'admin_article_audience_changed',
+      entityType: 'article',
+      entityId: articleId,
+      meta: { audience },
+    });
+  }
+  return row ?? null;
+}
+
+export async function setArticleStatus(db: Db, actorUserId: string, articleId: string, status: string) {
+  const [current] = await db.select().from(articles).where(eq(articles.id, articleId)).limit(1);
+  if (!current) return null;
+  const [row] = await db
+    .update(articles)
+    .set({
+      status,
+      publishedAt: status === 'published' && !current.publishedAt ? new Date() : current.publishedAt,
+      updatedAt: new Date(),
+    })
+    .where(eq(articles.id, articleId))
+    .returning();
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action: 'admin_article_status_changed',
+    entityType: 'article',
+    entityId: articleId,
+    meta: { status },
+  });
   return row ?? null;
 }

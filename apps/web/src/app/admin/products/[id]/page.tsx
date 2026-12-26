@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/db/client';
-import { createLotAction, lotQcAction, replaceTiersAction, setOfferVerificationAction, updateProductAction } from '../../actions';
+import { addMediaAction, createLotAction, deleteMediaAction, lotQcAction, replaceTiersAction, setOfferVerificationAction, updateProductAction } from '../../actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/typography';
@@ -33,7 +33,7 @@ export default async function AdminProductEditPage({
   const db = await getDb();
   const detail = await getAdminProduct(db, id);
   if (!detail) notFound();
-  const { product: p, tiers, lots, inventoryByLot, categories, offers } = detail;
+  const { product: p, tiers, lots, inventoryByLot, categories, offers, media } = detail;
   const units = (p.sellingUnits as SellingUnit[]) ?? [];
   const tierSlots: Array<(typeof tiers)[number] | null> = [...tiers];
   while (tierSlots.length < 10) tierSlots.push(null);
@@ -324,6 +324,56 @@ export default async function AdminProductEditPage({
             ))}
           </ul>
         )}
+      </section>
+
+      <section aria-label="تصاویر و ویدئوی محصول" className="rounded-xl border border-hairline bg-white p-6">
+        <Heading as="h3">تصاویر و ویدئوی محصول</Heading>
+        <Text tone="muted" className="mt-2 text-sm leading-7">
+          تصویر اصلی، پیش‌نمایش بافت و ویدئوی حرکت و ریزش پارچه در صفحه محصول نمایش داده می‌شوند. لینک مستقیم فایل (مثلاً mp4) وارد کنید.
+        </Text>
+        {media.length === 0 ? (
+          <Text tone="muted" className="mt-4">هنوز رسانه‌ای برای این کالا ثبت نشده است.</Text>
+        ) : (
+          <ul className="mt-4 divide-y divide-hairline text-sm">
+            {media.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="flex min-w-0 items-center gap-3">
+                  <Badge tone={m.kind === 'video' ? 'success' : 'neutral'}>
+                    {m.kind === 'video' ? 'ویدیو' : m.kind === 'macro' ? 'پیش‌نمایش بافت' : 'تصویر'}
+                  </Badge>
+                  <span dir="ltr" className="max-w-md truncate font-mono text-xs text-stone">{m.url}</span>
+                  {m.altFa && <span className="text-stone">{m.altFa}</span>}
+                </span>
+                <form action={deleteMediaAction}>
+                  <input type="hidden" name="mediaId" value={m.id} />
+                  <Button type="submit" size="sm" variant="ghost" className="text-error">حذف</Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form action={addMediaAction} className="mt-6 grid gap-4 border-t border-hairline pt-5 sm:grid-cols-3">
+          <input type="hidden" name="productId" value={p.id} />
+          <div>
+            <label htmlFor="media-kind" className={labelClass}>نوع رسانه</label>
+            <select id="media-kind" name="kind" className={inputClass} defaultValue="image">
+              <option value="image">تصویر</option>
+              <option value="macro">پیش‌نمایش بافت (ماکرو)</option>
+              <option value="video">ویدیو</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="media-url" className={labelClass}>لینک فایل</label>
+            <input id="media-url" name="url" dir="ltr" required inputMode="url" placeholder="https://…" className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="media-alt" className={labelClass}>متن جایگزین (اختیاری)</label>
+            <input id="media-alt" name="altFa" className={inputClass} />
+          </div>
+          <div className="sm:col-span-3">
+            <Button type="submit">افزودن رسانه</Button>
+          </div>
+        </form>
       </section>
     </div>
   );

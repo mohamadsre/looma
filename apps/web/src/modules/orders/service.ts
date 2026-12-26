@@ -124,6 +124,7 @@ async function validateDiscountPercent(
 type Allocation = {
   allocatedQty: number;
   firstLotId: string | null;
+  supplierId: string | null; // supplier with the largest allocated share (profit attribution)
   weightedUnitCostToman: number | null;
   movements: { inventoryId: string; lotId: string | null; qty: number; balanceAfter: number }[];
 };
@@ -144,6 +145,7 @@ async function allocatePhysical(
       inv: inventory,
       lotReceivedAt: lots.receivedAt,
       lotCost: lots.purchaseUnitCostToman,
+      lotSupplierId: lots.supplierId,
       qcStatus: lots.qcStatus,
     })
     .from(inventory)
@@ -160,6 +162,7 @@ async function allocatePhysical(
   let allocated = 0;
   let costAcc = 0;
   let firstLotId: string | null = null;
+  const supplierQty = new Map<string, number>();
   const movements: Allocation['movements'] = [];
 
   for (const row of rows) {
@@ -181,6 +184,9 @@ async function allocatePhysical(
     allocated += take;
     remaining -= take;
     if (!firstLotId && inv.lotId) firstLotId = inv.lotId;
+    if (row.lotSupplierId) {
+      supplierQty.set(row.lotSupplierId, (supplierQty.get(row.lotSupplierId) ?? 0) + take);
+    }
     costAcc += take * (row.lotCost ?? 0);
     movements.push({
       inventoryId: inv.id,
@@ -190,9 +196,15 @@ async function allocatePhysical(
     });
   }
 
+  let supplierId: string | null = null;
+  let supplierBest = 0;
+  for (const [sid, q] of supplierQty) {
+    if (q > supplierBest) { supplierBest = q; supplierId = sid; }
+  }
   return {
     allocatedQty: allocated,
     firstLotId,
+    supplierId,
     weightedUnitCostToman: allocated > 0 && costAcc > 0 ? Math.round(costAcc / allocated) : null,
     movements,
   };
@@ -245,6 +257,7 @@ export async function createOrderFromCart(
       verificationStatus: string;
       lotId: string | null;
       purchaseCostToman: number | null;
+      supplierId: string | null;
       allocationMovements: Allocation['movements'];
     }[] = [];
 
@@ -270,6 +283,7 @@ export async function createOrderFromCart(
       let verificationStatus = 'not_required';
       let lotId: string | null = null;
       let purchaseCostToman: number | null = null;
+      let supplierId: string | null = null;
       let allocationMovements: Allocation['movements'] = [];
 
       const isBaseUnit = unit === 'meter' || unit === 'piece';
@@ -280,6 +294,7 @@ export async function createOrderFromCart(
         }
         supplySource = 'physical';
         lotId = alloc.firstLotId;
+        supplierId = alloc.supplierId;
         purchaseCostToman = alloc.weightedUnitCostToman;
         allocationMovements = alloc.movements;
       } else if (status === 'supplier_confirmation') {
@@ -292,6 +307,7 @@ export async function createOrderFromCart(
           .where(and(eq(supplierOffers.productId, product.id), eq(supplierOffers.source, 'supplier')))
           .limit(1);
         purchaseCostToman = offer?.purchasePriceToman ?? null;
+        supplierId = offer?.supplierId ?? null;
       } else if (status === 'made_to_order') {
         supplySource = 'made_to_order';
         verificationStatus = 'pending';
@@ -302,6 +318,7 @@ export async function createOrderFromCart(
           .where(eq(supplierOffers.productId, product.id))
           .limit(1);
         purchaseCostToman = offer?.purchasePriceToman ?? null;
+        supplierId = offer?.supplierId ?? null;
       } else if (status === 'available' || status === 'limited') {
         // Non-base unit (roll/sample) against physical stock: needs manual
         // allocation at fulfilment — routed to verification.
@@ -325,6 +342,7 @@ export async function createOrderFromCart(
         verificationStatus,
         lotId,
         purchaseCostToman,
+        supplierId,
         allocationMovements,
       });
     }
@@ -375,6 +393,7 @@ export async function createOrderFromCart(
         unitPriceToman: p.unitPrice,
         lineTotalToman: p.unitPrice * p.qty,
         purchaseCostToman: p.purchaseCostToman,
+        supplierId: p.supplierId,
         supplySource: p.supplySource,
         verificationStatus: p.verificationStatus,
       });

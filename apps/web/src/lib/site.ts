@@ -37,8 +37,13 @@ export const DEMO_BADGE_LABEL = 'نمایشی';
 export const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL?.trim() || null;
 export const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.trim() || null;
 
-export function whatsappUrl(): string | null {
+export function whatsappUrl(message?: string): string | null {
   if (!WHATSAPP_NUMBER) return null;
   const digits = WHATSAPP_NUMBER.replace(/[^\d]/g, '');
-  return digits ? `https://wa.me/${digits}` : null;
+  if (!digits) return null;
+  const base = `https://wa.me/${digits}`;
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
+
+/** Digits-only WhatsApp number for client-side deep links (null when unset). */
+export const WHATSAPP_DIGITS = WHATSAPP_NUMBER ? WHATSAPP_NUMBER.replace(/[^\d]/g, '') || null : null;

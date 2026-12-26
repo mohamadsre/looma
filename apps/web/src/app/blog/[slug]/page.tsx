@@ -40,6 +40,8 @@ export default async function BlogArticlePage({ params }: Props) {
       <article className="mx-auto max-w-3xl">
         <div className="flex flex-wrap items-center gap-2">
           <Heading as="h1">{row.titleFa}</Heading>
+          {row.audience === 'b2b' && <Badge tone="neutral">کسب‌وکار و عمده</Badge>}
+          {row.audience === 'b2c' && <Badge tone="neutral">مصرف‌کننده</Badge>}
           {row.isDemo && <Badge tone="demo">نمایشی</Badge>}
         </div>
         {row.excerptFa && <p className="mt-4 text-lg leading-9 text-stone">{row.excerptFa}</p>}
