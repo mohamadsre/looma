@@ -128,6 +128,11 @@ export default async function AdminProductEditPage({
             <input id="moq" name="moq" type="number" min={1} step={1} required defaultValue={p.moq} className={inputClass} />
           </div>
           <div>
+            <label htmlFor="orderStep" className={labelClass}>گام افزایش سفارش</label>
+            <input id="orderStep" name="orderStep" type="number" min={1} step={1} defaultValue={p.orderStep} className={inputClass} />
+            <p className="mt-1 text-xs text-stone">فقط مضرب‌های این عدد قابل سفارش‌اند (مثلاً ۵ یعنی فقط ۵، ۱۰، ۱۵ و…)</p>
+          </div>
+          <div>
             <label htmlFor="minSalePriceToman" className={labelClass}>حداقل قیمت مجاز فروش (تومان)</label>
             <input id="minSalePriceToman" name="minSalePriceToman" type="number" min={0} step={1} defaultValue={p.minSalePriceToman ?? ''} className={inputClass} />
             <p className="mt-1 text-xs text-stone">پلکان یا قیمت اختصاصی پایین‌تر از این مبلغ مسدود می‌شود. خالی = بدون کف قیمت.</p>
@@ -154,11 +159,27 @@ export default async function AdminProductEditPage({
                 نمونه دارد
               </label>
               <label className="flex items-center gap-2 text-sm font-bold text-charcoal">
+                <input type="checkbox" name="wholesaleEnabled" value="1" defaultChecked={p.wholesaleEnabled} className="h-5 w-5 rounded border-hairline accent-[#143632]" />
+                فروش عمده فعال باشد
+              </label>
+              <label className="flex items-center gap-2 text-sm font-bold text-charcoal">
                 <input type="checkbox" name="isFeatured" value="1" defaultChecked={p.isFeatured} className="h-5 w-5 rounded border-hairline accent-[#143632]" />
                 پرفروش / ویژه
               </label>
             </div>
           </fieldset>
+          <div>
+            <label htmlFor="sizeFa" className={labelClass}>قواره / ابعاد</label>
+            <input id="sizeFa" name="sizeFa" defaultValue={p.sizeFa ?? ''} placeholder="مثلاً قواره ۹۰×۹۰ سانتی‌متر" className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="seasonFa" className={labelClass}>فصل استفاده</label>
+            <input id="seasonFa" name="seasonFa" defaultValue={p.seasonFa ?? ''} placeholder="مثلاً تابستان" className={inputClass} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="descriptionFa" className={labelClass}>توضیحات کالا</label>
+            <textarea id="descriptionFa" name="descriptionFa" rows={3} defaultValue={p.descriptionFa ?? ''} className={`${inputClass} h-auto py-3`} />
+          </div>
           <div className="sm:col-span-2">
             <label htmlFor="careInstructionsFa" className={labelClass}>شرایط شست‌وشو و نگهداری</label>
             <textarea id="careInstructionsFa" name="careInstructionsFa" rows={2} defaultValue={p.careInstructionsFa ?? ''} className={`${inputClass} h-auto py-3`} />

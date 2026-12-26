@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { pickTier, type PriceTierLike } from '@/lib/pricing-core';
+import { effectiveOrderStep, pickTier, qtySatisfiesStep, type PriceTierLike } from '@/lib/pricing-core';
 import { formatNumber, formatToman } from '@/lib/format';
 import { SELLING_UNIT_LABELS_FA, type SellingUnit } from '@/modules/catalog/types';
 
@@ -14,6 +14,8 @@ type PurchasePanelProps = {
   units: SellingUnit[];
   tiersByUnit: Partial<Record<SellingUnit, PriceTierLike[]>>;
   moq: number;
+  /** Order quantity step (multiples only); defaults to 1. Sample always 1. */
+  orderStep?: number;
   /** Server-resolved per-customer prices for this product (own account only). */
   customerPrices?: Partial<Record<SellingUnit, number>>;
   variants: VariantOption[];
@@ -36,6 +38,7 @@ export function PurchasePanel({
   units,
   tiersByUnit,
   moq,
+  orderStep = 1,
   customerPrices,
   variants,
   variantId,
@@ -48,7 +51,15 @@ export function PurchasePanel({
 }: PurchasePanelProps) {
   const defaultUnit = units.includes('meter') ? 'meter' : units[0];
   const [unit, setUnit] = useState<SellingUnit>(defaultUnit);
-  const [qty, setQty] = useState<number>((defaultUnit === 'sample' ? 1 : moq) || 1);
+  const startQtyFor = (u: SellingUnit) => {
+    if (u === 'sample') return 1;
+    const s = effectiveOrderStep(orderStep, u);
+    const m = moq || 1;
+    return Math.ceil(m / s) * s;
+  };
+  const [qty, setQty] = useState<number>(() => startQtyFor(defaultUnit));
+  const step = effectiveOrderStep(orderStep, unit);
+  const stepValid = qtySatisfiesStep(qty, step);
 
 
   const tiers = useMemo(() => tiersByUnit[unit] ?? [], [tiersByUnit, unit]);
@@ -108,7 +119,7 @@ export function PurchasePanel({
               type="button"
               onClick={() => {
                 setUnit(u);
-                setQty(u === 'sample' ? 1 : moq || 1);
+                setQty(startQtyFor(u));
               }}
               aria-pressed={unit === u}
               className={
@@ -134,7 +145,7 @@ export function PurchasePanel({
             name="qty"
             type="number"
             min={unit === 'sample' ? 1 : moq}
-            step={1}
+            step={step}
             value={qty}
             onChange={(e) => setQty(Math.max(0, Number(e.target.value) || 0))}
             className="h-12 w-32 rounded-lg border border-hairline bg-white px-3 text-center font-mono text-lg text-charcoal focus:border-gold focus:outline-none"
@@ -142,6 +153,16 @@ export function PurchasePanel({
         </div>
         <p className="pb-1 text-sm text-stone">
           حداقل سفارش: {formatNumber(moq)} {SELLING_UNIT_LABELS_FA[unit]}
+          {step > 1 && (
+            <span className="block text-xs font-bold text-cypress">
+              فقط مضرب‌های {formatNumber(step)} {SELLING_UNIT_LABELS_FA[unit]} قابل سفارش است
+            </span>
+          )}
+          {!stepValid && (
+            <span className="block text-xs font-bold text-error">
+              تعداد باید مضرب {formatNumber(step)} باشد
+            </span>
+          )}
         </p>
       </div>
 
@@ -173,7 +194,7 @@ export function PurchasePanel({
         )}
       </div>
 
-      <Button type="submit" size="lg" className="w-full" disabled={unavailable || unitPrice == null}>
+      <Button type="submit" size="lg" className="w-full" disabled={unavailable || unitPrice == null || !stepValid}>
         {unavailable ? 'ناموجود — امکان سفارش نیست' : 'افزودن به سبد خرید'}
       </Button>
       {whatsappHref && (

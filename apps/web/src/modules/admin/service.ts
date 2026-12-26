@@ -268,6 +268,11 @@ export type ProductUpdateInput = {
   sellingUnits: string[];
   sampleAvailable: boolean;
   careInstructionsFa?: string | null;
+  descriptionFa?: string | null;
+  sizeFa?: string | null;
+  seasonFa?: string | null;
+  orderStep?: number;
+  wholesaleEnabled?: boolean;
   status: string;
   isFeatured: boolean;
   minSalePriceToman?: number | null;

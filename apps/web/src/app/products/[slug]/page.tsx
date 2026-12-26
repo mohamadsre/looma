@@ -35,6 +35,7 @@ type Props = {
 
 const ERROR_MESSAGES: Record<string, string> = {
   below_moq: 'تعداد انتخابی کمتر از حداقل سفارش این کالا است.',
+  invalid_step: 'تعداد انتخابی باید مضرب گام سفارش این کالا باشد؛ مقدار را بر اساس مضرب اعلام‌شده انتخاب کنید.',
   invalid_unit: 'واحد فروش انتخابی برای این کالا معتبر نیست.',
   unavailable: 'این کالا در دسترس نیست.',
 };
@@ -155,6 +156,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
     ['طرح', p.pattern],
     ['بافت / پرداخت', p.texture],
     ['کاربرد', p.applicationFa],
+    ['قواره / ابعاد', p.sizeFa],
+    ['فصل استفاده', p.seasonFa],
     ['کشور مبدأ (تأییدشده)', p.originCountry],
     ['برند / تولیدکننده', p.brandName],
     ['منشأ تأمین', supplyLabel],
@@ -237,6 +240,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
           tiersByUnit,
           customerPrices: customerPriceOverrides,
           moq: p.moq,
+          orderStep: p.orderStep,
           unavailable: p.availability.status === 'unavailable',
           whatsappDigits: WHATSAPP_DIGITS,
           productNameFa: p.nameFa,
@@ -327,17 +331,55 @@ export default async function ProductPage({ params, searchParams }: Props) {
               </Button>
             </div>
           </div>
+
+          {p.descriptionFa && (
+            <div className="mt-6 rounded-xl border border-hairline bg-white p-6">
+              <Heading as="h3">توضیحات کالا</Heading>
+              <Text className="mt-4 leading-9">{p.descriptionFa}</Text>
+            </div>
+          )}
+          <div className="mt-6 rounded-xl border border-hairline bg-white p-6">
+            <Heading as="h3">مراقبت و شستشو</Heading>
+            {p.careInstructionsFa ? (
+              <Text className="mt-4 leading-9">{p.careInstructionsFa}</Text>
+            ) : (
+              <Text tone="muted" className="mt-4">
+                دستور مراقبت برای این کالا ثبت نشده است.
+              </Text>
+            )}
+            <Text tone="muted" className="mt-5 text-sm leading-7">
+              رنگ و بافت نمایش‌داده‌شده ممکن است با نمونه واقعی تفاوت جزئی داشته باشد؛ پیش از خرید عمده، نمونه پارچه سفارش دهید.
+            </Text>
+          </div>
         </>}
         middleSlot={
           <>
+      {/* Technical specifications (before the buy panel — Phase 7 order) */}
+      <section aria-label="مشخصات فنی" className="mt-8">
+        <div className="rounded-xl border border-hairline bg-white p-6">
+          <Heading as="h3">مشخصات فنی</Heading>
+          <dl className="mt-4">
+            {specs.map(([label, value]) => (
+              <SpecRow key={label} label={label} value={value} />
+            ))}
+          </dl>
+          {p.colorCode && (
+            <p className="mt-4 flex items-center gap-2 text-sm text-stone">
+              <span aria-hidden="true" className="inline-block h-5 w-5 rounded-full border border-hairline" style={{ backgroundColor: p.colorCode }} />
+              کد رنگ: <span className="font-mono ltr-id">{p.colorCode}</span>
+            </p>
+          )}
+        </div>
+      </section>
+
       {/* Tier pricing — public for all audiences (D1) */}
-      <section aria-label="قیمت پلکانی" className="mt-14">
+      <section aria-label="قیمت پلکانی" className="mt-8">
         <Eyebrow>قیمت‌گذاری</Eyebrow>
         <Heading className="mt-3">جدول قیمت پلکانی</Heading>
         <Text tone="muted" className="mt-2 text-sm leading-7">
           قیمت نهایی بر اساس نوع حساب و تعداد شما روی سرور محاسبه می‌شود؛ در ماشین‌حساب بالا مبلغ لحظه‌ای را می‌بینید.
         </Text>
-        {(['retail', 'professional', 'wholesale'] as Audience[]).map((aud) => {
+        {((p.wholesaleEnabled ? ['retail', 'professional', 'wholesale'] : ['retail']) as Audience[]).map((aud) => {
           const audTiers = publicTiersByAudience[aud] ?? {};
           const hasAny = units.some((u) => (audTiers[u] ?? []).length > 0);
           if (!hasAny) return null;
@@ -384,36 +426,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
         })}
       </section>
 
-      {/* Technical specifications */}
-      <section aria-label="مشخصات فنی" className="mt-14 grid gap-10 lg:grid-cols-2">
-        <div className="rounded-xl border border-hairline bg-white p-6">
-          <Heading as="h3">مشخصات فنی</Heading>
-          <dl className="mt-4">
-            {specs.map(([label, value]) => (
-              <SpecRow key={label} label={label} value={value} />
-            ))}
-          </dl>
-          {p.colorCode && (
-            <p className="mt-4 flex items-center gap-2 text-sm text-stone">
-              <span aria-hidden="true" className="inline-block h-5 w-5 rounded-full border border-hairline" style={{ backgroundColor: p.colorCode }} />
-              کد رنگ: <span className="font-mono ltr-id">{p.colorCode}</span>
-            </p>
-          )}
-        </div>
-        <div className="rounded-xl border border-hairline bg-white p-6">
-          <Heading as="h3">مراقبت و شستشو</Heading>
-          {p.careInstructionsFa ? (
-            <Text className="mt-4 leading-9">{p.careInstructionsFa}</Text>
-          ) : (
-            <Text tone="muted" className="mt-4">
-              دستور مراقبت برای این کالا ثبت نشده است.
-            </Text>
-          )}
-          <Text tone="muted" className="mt-5 text-sm leading-7">
-            رنگ و بافت نمایش‌داده‌شده ممکن است با نمونه واقعی تفاوت جزئی داشته باشد؛ پیش از خرید عمده، نمونه پارچه سفارش دهید.
-          </Text>
-        </div>
-      </section>
+
 
           </>
         }

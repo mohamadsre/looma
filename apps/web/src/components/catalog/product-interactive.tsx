@@ -17,6 +17,7 @@ type PanelProps = {
   tiersByUnit: Partial<Record<SellingUnit, PriceTierLike[]>>;
   customerPrices?: Partial<Record<SellingUnit, number>>;
   moq: number;
+  orderStep: number;
   unavailable: boolean;
   whatsappDigits: string | null;
   productNameFa: string;
@@ -72,6 +73,8 @@ export function ProductInteractive(props: Props) {
         <div>
           {props.infoSlot}
 
+          {props.middleSlot}
+
           <div className="mt-7">
             <PurchasePanel {...props.panel} variants={props.variants} variantId={selectedId} onVariantChange={setVariantId} />
           </div>
@@ -79,8 +82,6 @@ export function ProductInteractive(props: Props) {
           {props.belowPanelSlot}
         </div>
       </div>
-
-      {props.middleSlot}
 
       {props.catalog && (
         <CatalogPreview
