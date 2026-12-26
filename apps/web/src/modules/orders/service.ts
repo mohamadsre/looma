@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, asc, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import {
   auditLogs,
@@ -110,19 +110,83 @@ export type AddressSnapshot = {
   phone?: string | null;
 };
 
-async function validateDiscountPercent(
-  db: Db,
-  code: string | undefined,
-  audience: Audience,
-): Promise<number> {
-  if (!code) return 0;
-  const [row] = await db.select().from(discounts).where(eq(discounts.code, code)).limit(1);
+/**
+ * Redeem a discount code INSIDE the order transaction.
+ * The discounts row is locked (SELECT … FOR UPDATE), so concurrent
+ * checkouts redeeming the same code serialize: the global cap and the
+ * per-customer cap (counted from committed orders) cannot be overshot.
+ * Idempotent order replays never reach this code (claim returns the
+ * original order), so usage is counted exactly once per order.
+ * Returns the server-computed discount (never above the subtotal).
+ */
+async function redeemDiscountCode(
+  tx: Db,
+  args: {
+    code?: string;
+    audience: Audience;
+    customerId: string;
+    subtotalToman: number;
+  },
+): Promise<{ discountToman: number; code: string | null }> {
+  const code = args.code?.trim().toUpperCase();
+  if (!code) return { discountToman: 0, code: null };
+
+  const [row] = await tx
+    .select()
+    .from(discounts)
+    .where(eq(discounts.code, code))
+    .limit(1)
+    .for('update');
   if (!row || !row.isActive) throw new OrderError('invalid_discount', 'کد تخفیف معتبر نیست.');
   const now = new Date();
-  if (row.activeFrom && row.activeFrom > now) throw new OrderError('invalid_discount', 'کد تخفیف هنوز فعال نشده است.');
-  if (row.activeUntil && row.activeUntil < now) throw new OrderError('invalid_discount', 'کد تخفیف منقضی شده است.');
-  if (row.audience && row.audience !== audience) throw new OrderError('invalid_discount', 'کد تخفیف برای این نوع حساب معتبر نیست.');
-  return row.percent;
+  if (row.activeFrom && row.activeFrom > now) {
+    throw new OrderError('invalid_discount', 'کد تخفیف هنوز فعال نشده است.');
+  }
+  if (row.activeUntil && row.activeUntil < now) {
+    throw new OrderError('invalid_discount', 'کد تخفیف منقضی شده است.');
+  }
+  if (row.audience && row.audience !== args.audience) {
+    throw new OrderError('invalid_discount', 'کد تخفیف برای این نوع حساب معتبر نیست.');
+  }
+  if (row.minSubtotalToman != null && args.subtotalToman < row.minSubtotalToman) {
+    throw new OrderError(
+      'discount_min_subtotal',
+      `حداقل مبلغ سفارش برای استفاده از این کد ${formatNumber(row.minSubtotalToman)} تومان است.`,
+    );
+  }
+  if (row.maxUses != null && row.usedCount >= row.maxUses) {
+    throw new OrderError('discount_exhausted', 'سقف استفاده از این کد تکمیل شده است.');
+  }
+  if (row.maxUsesPerCustomer != null) {
+    const [c] = await tx
+      .select({ n: count() })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.customerId, args.customerId),
+          eq(orders.discountCode, code),
+          notInArray(orders.status, ['cancelled', 'refunded']),
+        ),
+      );
+    if (Number(c?.n ?? 0) >= row.maxUsesPerCustomer) {
+      throw new OrderError(
+        'discount_per_customer_limit',
+        'از سقف استفادهٔ مجاز این کد برای حساب شما استفاده شده است.',
+      );
+    }
+  }
+
+  const discountToman =
+    row.kind === 'fixed'
+      ? Math.min(row.amountToman ?? 0, args.subtotalToman)
+      : Math.min(Math.floor((args.subtotalToman * row.percent) / 100), args.subtotalToman);
+
+  await tx
+    .update(discounts)
+    .set({ usedCount: sql`${discounts.usedCount} + 1`, updatedAt: new Date() })
+    .where(eq(discounts.id, row.id));
+
+  return { discountToman, code };
 }
 
 type Allocation = {
@@ -401,7 +465,6 @@ async function executeCreateOrder(
     customerNote?: string;
   },
 ): Promise<string> {
-    const discountPercent = await validateDiscountPercent(db, args.discountCode, args.audience);
 
     return db.transaction(async (tx) => {
       const t = tx as unknown as Db;
@@ -527,7 +590,13 @@ async function executeCreateOrder(
         });
       }
 
-      const discountToman = Math.floor((subtotal * discountPercent) / 100);
+      const redemption = await redeemDiscountCode(t, {
+        code: args.discountCode,
+        audience: args.audience,
+        customerId: args.customerId,
+        subtotalToman: subtotal,
+      });
+      const discountToman = redemption.discountToman;
       const total = subtotal - discountToman + args.shippingToman;
 
       // Level-3 credit terms (admin-configured; NULL = unlimited). Throwing
@@ -551,6 +620,7 @@ async function executeCreateOrder(
           hasSupplierItems,
           subtotalToman: subtotal,
           discountToman,
+          discountCode: redemption.code,
           shippingToman: args.shippingToman,
           totalToman: total,
           paymentStatus: 'unpaid',
