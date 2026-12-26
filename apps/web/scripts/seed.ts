@@ -77,7 +77,9 @@ export async function seed(db: Db) {
   }
   await wipe(db);
 
-  const adminPassword = process.env.LOOMA_SEED_ADMIN_PASSWORD ?? 'admin123';
+  const adminPassword = process.env.LOOMA_SEED_ADMIN_PASSWORD ?? (process.env.NODE_ENV === 'production'
+    ? (() => { throw new Error('[seed] LOOMA_SEED_ADMIN_PASSWORD is required in production — refusing to seed with a default password.'); })()
+    : 'admin123');
   await db.insert(users).values([
     { id: ADMIN, phone: '09120000001', email: 'admin@looma.local', name: 'مدیر سیستم (دمو)', passwordHash: await hashPassword(adminPassword), role: 'super_admin' },
     { id: SALES, phone: '09120000002', email: 'sales@looma.local', name: 'نماینده فروش (دمو)', passwordHash: await hashPassword('sales123'), role: 'sales' },
@@ -361,5 +363,5 @@ export async function seed(db: Db) {
   ]);
 
   console.log('[seed] demo data inserted (users, categories, products, pricing, suppliers, lots, inventory, article).');
-  console.log('[seed] demo logins: admin 09120000001 / <LOOMA_SEED_ADMIN_PASSWORD|admin123> · retail 09120000003/demo1234 · wholesale(pending) 09120000004/demo1234');
+  console.log('[seed] demo logins: admin 09120000001 / <LOOMA_SEED_ADMIN_PASSWORD> · retail 09120000003/demo1234 · wholesale(pending) 09120000004/demo1234');
 }

@@ -64,11 +64,13 @@ export default function LoginPage() {
         <Suspense>
           <LoginForm />
         </Suspense>
-        <div className="mt-8 rounded-lg bg-ivory p-4 text-sm leading-7 text-stone">
-          <p className="font-bold text-charcoal">حساب‌های دمو (محیط توسعه)</p>
-          <p>مشتری: <span className="font-mono ltr-id">09120000003</span> / <span className="font-mono ltr-id">demo1234</span></p>
-          <p>عمده (در انتظار تأیید): <span className="font-mono ltr-id">09120000004</span> / <span className="font-mono ltr-id">demo1234</span></p>
-        </div>
+        {process.env.NODE_ENV === 'development' && (
+          <div className="mt-8 rounded-lg bg-ivory p-4 text-sm leading-7 text-stone">
+            <p className="font-bold text-charcoal">حساب‌های دمو (فقط محیط توسعه)</p>
+            <p>مشتری: <span className="font-mono ltr-id">09120000003</span> / <span className="font-mono ltr-id">demo1234</span></p>
+            <p>عمده (در انتظار تأیید): <span className="font-mono ltr-id">09120000004</span> / <span className="font-mono ltr-id">demo1234</span></p>
+          </div>
+        )}
       </div>
     </Container>
   );
