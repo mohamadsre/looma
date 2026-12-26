@@ -14,6 +14,7 @@ const LINKS = [
   { href: '/admin/customers', label: 'مشتریان' },
   { href: '/admin/products', label: 'محصولات و قیمت‌ها' },
   { href: '/admin/categories', label: 'دسته‌بندی‌ها' },
+  { href: '/admin/discounts', label: 'تخفیف‌ها' },
   { href: '/admin/quotations', label: 'استعلام‌های عمده' },
   { href: '/admin/orders', label: 'سفارش‌ها' },
   { href: '/admin/suppliers', label: 'تأمین‌کنندگان' },
