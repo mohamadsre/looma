@@ -23,8 +23,8 @@ function SearchForm({ className }: { className?: string }) {
       <input
         type="search"
         name="q"
-        aria-label="جستجوی پارچه"
-        placeholder="جستجوی نام پارچه یا کد کالا…"
+        aria-label="جستجوی کالا"
+        placeholder="جستجوی نام کالا یا کد کالا…"
         className="h-11 w-full rounded-[10px] border border-hairline bg-white pe-4 ps-10 text-sm text-charcoal placeholder:text-stone focus:border-gold focus:outline-none md:w-56 lg:w-64"
       />
     </form>

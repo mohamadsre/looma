@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   },
   description: SITE.descriptionFa,
   applicationName: SITE.nameEn,
-  keywords: ['پارچه', 'خرید پارچه', 'روسری و شال', 'پارچه پرده', 'پارچه رومبلی', 'خرید عمده پارچه', 'لوما'],
+  keywords: ['شال و روسری', 'خرید شال', 'خرید روسری', 'پارچه خام روسری', 'خرید عمده روسری', 'لوما'],
   openGraph: {
     type: 'website',
     locale: 'fa_IR',

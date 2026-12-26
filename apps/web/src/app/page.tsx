@@ -36,7 +36,7 @@ const TRUST_ITEMS = [
   {
     icon: RollIcon,
     title: 'واحد فروش بر حسب کالا',
-    text: 'متری، طاقه‌ای، قطعه یا نمونه — هر محصول بر اساس نوع خودش فروخته می‌شود.',
+    text: 'متری، طاقه‌ای، عددی یا نمونه — هر محصول بر اساس نوع خودش فروخته می‌شود.',
   },
   {
     icon: SampleIcon,
@@ -166,7 +166,7 @@ export default async function HomePage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <Eyebrow>فروشگاه</Eyebrow>
-              <Heading className="mt-3">کلکسیون‌های پارچه</Heading>
+              <Heading className="mt-3">کلکسیون‌های شال و روسری</Heading>
             </div>
             <Button href="/shop" variant="outline">
               همه محصولات
