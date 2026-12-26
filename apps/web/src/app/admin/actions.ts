@@ -38,6 +38,11 @@ import {
   updateCategory,
   setCategoryActive,
   deleteCategory,
+  DiscountError,
+  createDiscount,
+  updateDiscount,
+  setDiscountActive,
+  deleteDiscount,
   type TierRowInput,
 } from '@/modules/admin/service';
 import type { CustomerType, WholesaleStatus } from '@/modules/customers/types';
@@ -823,4 +828,146 @@ export async function deleteCategoryAction(formData: FormData) {
     throw err;
   }
   categoryRedirect();
+}
+
+/* --------------------------------------------------- discount management */
+
+const discountFormSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(3)
+    .max(40)
+    .regex(/^[A-Za-z0-9_-]+$/, 'کد فقط می‌تواند شامل حروف لاتین، عدد، خط تیره و underscore باشد.'),
+  kind: z.enum(['percent', 'fixed']),
+  percent: z.coerce.number().int().min(1).max(100).optional(),
+  amountToman: z.coerce.number().int().min(1).optional(),
+  audience: z.enum(['', 'retail', 'wholesale']).default(''),
+  activeFrom: z.string().optional(),
+  activeUntil: z.string().optional(),
+  minSubtotalToman: z.coerce.number().int().min(0).optional(),
+  maxUses: z.coerce.number().int().min(1).optional(),
+  maxUsesPerCustomer: z.coerce.number().int().min(1).optional(),
+  noteFa: z.string().trim().max(500).optional(),
+  isActive: z.boolean().default(true),
+});
+
+type DiscountFormData = z.infer<typeof discountFormSchema>;
+
+/**
+ * datetime-local values from the admin form are wall-clock in Asia/Tehran
+ * (UTC+03:30 year-round since 2022) — pin the offset explicitly so the
+ * stored instant is unambiguous regardless of server/browser timezone.
+ */
+function parseTehranDateTime(value: string | undefined): Date | null | 'invalid' {
+  if (!value) return null;
+  const d = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)
+    ? new Date(`${value}:00+03:30`)
+    : new Date(value);
+  return Number.isNaN(d.getTime()) ? 'invalid' : d;
+}
+
+function parseDiscountForm(formData: FormData) {
+  const get = (k: string) => {
+    const v = formData.get(k);
+    return v === null || String(v).trim() === '' ? undefined : String(v);
+  };
+  return discountFormSchema.safeParse({
+    code: formData.get('code'),
+    kind: formData.get('kind'),
+    percent: get('percent'),
+    amountToman: get('amountToman'),
+    audience: get('audience') ?? '',
+    activeFrom: get('activeFrom'),
+    activeUntil: get('activeUntil'),
+    minSubtotalToman: get('minSubtotalToman'),
+    maxUses: get('maxUses'),
+    maxUsesPerCustomer: get('maxUsesPerCustomer'),
+    noteFa: get('noteFa'),
+    isActive: formData.get('isActive') === 'on',
+  });
+}
+
+function toDiscountInput(d: DiscountFormData) {
+  const activeFrom = parseTehranDateTime(d.activeFrom);
+  const activeUntil = parseTehranDateTime(d.activeUntil);
+  if (activeFrom === 'invalid' || activeUntil === 'invalid') return null;
+  return {
+    code: d.code,
+    kind: d.kind,
+    percent: d.percent ?? null,
+    amountToman: d.amountToman ?? null,
+    audience: d.audience === '' ? null : d.audience,
+    activeFrom,
+    activeUntil,
+    minSubtotalToman: d.minSubtotalToman ?? null,
+    maxUses: d.maxUses ?? null,
+    maxUsesPerCustomer: d.maxUsesPerCustomer ?? null,
+    noteFa: d.noteFa ?? null,
+    isActive: d.isActive,
+  };
+}
+
+function discountRedirect(errorCode?: string): never {
+  revalidatePath('/admin/discounts');
+  redirect(errorCode ? `/admin/discounts?error=${errorCode}` : '/admin/discounts?saved=1');
+}
+
+export async function createDiscountAction(formData: FormData) {
+  const { db, user } = await requireAdmin();
+  const parsed = parseDiscountForm(formData);
+  if (!parsed.success) discountRedirect('invalid');
+  const input = toDiscountInput(parsed.data);
+  if (!input) discountRedirect('invalid_dates');
+  try {
+    await createDiscount(db, user.id, input);
+  } catch (err) {
+    if (err instanceof DiscountError) discountRedirect(err.code);
+    throw err;
+  }
+  discountRedirect();
+}
+
+export async function updateDiscountAction(formData: FormData) {
+  const { db, user } = await requireAdmin();
+  const discountId = String(formData.get('discountId') ?? '');
+  if (!discountId) discountRedirect('not_found');
+  const parsed = parseDiscountForm(formData);
+  if (!parsed.success) discountRedirect('invalid');
+  const input = toDiscountInput(parsed.data);
+  if (!input) discountRedirect('invalid_dates');
+  try {
+    await updateDiscount(db, user.id, discountId, input);
+  } catch (err) {
+    if (err instanceof DiscountError) discountRedirect(err.code);
+    throw err;
+  }
+  discountRedirect();
+}
+
+export async function setDiscountActiveAction(formData: FormData) {
+  const { db, user } = await requireAdmin();
+  const discountId = String(formData.get('discountId') ?? '');
+  const isActive = String(formData.get('isActive') ?? '') === '1';
+  if (!discountId) discountRedirect('not_found');
+  try {
+    await setDiscountActive(db, user.id, discountId, isActive);
+  } catch (err) {
+    if (err instanceof DiscountError) discountRedirect(err.code);
+    throw err;
+  }
+  discountRedirect();
+}
+
+export async function deleteDiscountAction(formData: FormData) {
+  const { db, user } = await requireAdmin();
+  const discountId = String(formData.get('id') ?? '');
+  if (!discountId) discountRedirect('not_found');
+  try {
+    await deleteDiscount(db, user.id, discountId);
+  } catch (err) {
+    if (err instanceof DiscountError) discountRedirect(err.code);
+    throw err;
+  }
+  discountRedirect();
 }

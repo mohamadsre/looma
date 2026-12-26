@@ -7,6 +7,7 @@ import {
   customerFollowups,
   customerPrices,
   customers,
+  discounts,
   inventory,
   inventoryMovements,
   lots,
@@ -1251,5 +1252,312 @@ export async function deleteCategory(db: Db, actorUserId: string, categoryId: st
   await auditCategory(db, actorUserId, 'admin_category_deleted', categoryId, {
     slug: current.slug,
   });
+  return current;
+}
+
+/* ------------------------------------------- discount administration */
+
+export class DiscountError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type DiscountInput = {
+  code: string;
+  kind: 'percent' | 'fixed';
+  percent?: number | null;
+  amountToman?: number | null;
+  audience?: string | null; // null=all | retail | wholesale (legacy matching)
+  activeFrom?: Date | null;
+  activeUntil?: Date | null;
+  minSubtotalToman?: number | null;
+  maxUses?: number | null;
+  maxUsesPerCustomer?: number | null;
+  noteFa?: string | null;
+  isActive?: boolean;
+};
+
+/** Codes are case-insensitive: normalized to uppercase everywhere. */
+export function normalizeDiscountCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+export type DiscountComputedStatus =
+  | 'active'
+  | 'scheduled'
+  | 'expired'
+  | 'disabled'
+  | 'exhausted';
+
+export function discountComputedStatus(
+  row: {
+    isActive: boolean;
+    activeFrom: Date | null;
+    activeUntil: Date | null;
+    maxUses: number | null;
+    usedCount: number;
+  },
+  now: Date = new Date(),
+): DiscountComputedStatus {
+  if (!row.isActive) return 'disabled';
+  if (row.activeUntil && row.activeUntil < now) return 'expired';
+  if (row.activeFrom && row.activeFrom > now) return 'scheduled';
+  if (row.maxUses != null && row.usedCount >= row.maxUses) return 'exhausted';
+  return 'active';
+}
+
+const DISCOUNT_CODE_RE = /^[A-Z0-9_-]{3,40}$/;
+
+function assertDiscountInput(input: DiscountInput) {
+  if (!DISCOUNT_CODE_RE.test(normalizeDiscountCode(input.code))) {
+    throw new DiscountError(
+      'invalid_code',
+      'کد تخفیف باید ۳ تا ۴۰ کاراکتر و شامل حروف لاتین، عدد، خط تیره یا underscore باشد.',
+    );
+  }
+  if (input.kind === 'percent') {
+    if (input.percent == null || !Number.isInteger(input.percent) || input.percent < 1 || input.percent > 100) {
+      throw new DiscountError('invalid_percent', 'درصد تخفیف باید عددی صحیح بین ۱ تا ۱۰۰ باشد.');
+    }
+  } else if (
+    input.amountToman == null ||
+    !Number.isInteger(input.amountToman) ||
+    input.amountToman < 1
+  ) {
+    throw new DiscountError('invalid_amount', 'مبلغ تخفیف ثابت باید حداقل ۱ تومان باشد.');
+  }
+  if (
+    input.activeFrom &&
+    input.activeUntil &&
+    input.activeUntil.getTime() <= input.activeFrom.getTime()
+  ) {
+    throw new DiscountError('invalid_dates', 'تاریخ پایان باید بعد از تاریخ شروع باشد.');
+  }
+  if (input.minSubtotalToman != null && input.minSubtotalToman < 0) {
+    throw new DiscountError('invalid_min_subtotal', 'حداقل مبلغ سفارش نمی‌تواند منفی باشد.');
+  }
+  if (input.maxUses != null && input.maxUses < 1) {
+    throw new DiscountError('invalid_max_uses', 'سقف استفاده باید حداقل ۱ باشد.');
+  }
+  if (input.maxUsesPerCustomer != null && input.maxUsesPerCustomer < 1) {
+    throw new DiscountError('invalid_max_uses', 'سقف استفاده برای هر مشتری باید حداقل ۱ باشد.');
+  }
+  if (
+    input.audience != null &&
+    input.audience !== 'retail' &&
+    input.audience !== 'wholesale'
+  ) {
+    throw new DiscountError('invalid_audience', 'مخاطب کد تخفیف معتبر نیست.');
+  }
+}
+
+async function assertDiscountCodeAvailable(db: Db, code: string, excludeId?: string) {
+  const [row] = await db
+    .select({ id: discounts.id })
+    .from(discounts)
+    .where(eq(discounts.code, code))
+    .limit(1);
+  if (row && row.id !== excludeId) {
+    throw new DiscountError('code_taken', 'این کد تخفیف قبلاً ثبت شده است.');
+  }
+}
+
+async function auditDiscount(
+  db: Db,
+  actorUserId: string,
+  action: string,
+  discountId: string,
+  meta: Record<string, unknown>,
+) {
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action,
+    entityType: 'discount',
+    entityId: discountId,
+    meta,
+  });
+}
+
+export type AdminDiscountRow = typeof discounts.$inferSelect & {
+  computedStatus: DiscountComputedStatus;
+};
+
+export async function listAdminDiscounts(
+  db: Db,
+  opts: { q?: string; status?: string; sort?: string; page?: number; pageSize?: number } = {},
+): Promise<{ rows: AdminDiscountRow[]; total: number; page: number; pageCount: number }> {
+  const q = (opts.q ?? '').trim();
+  const all = await db
+    .select()
+    .from(discounts)
+    .where(q ? ilike(discounts.code, `%${q}%`) : undefined)
+    .orderBy(desc(discounts.createdAt));
+  const now = new Date();
+  let rows: AdminDiscountRow[] = all.map((r) => ({
+    ...r,
+    computedStatus: discountComputedStatus(r, now),
+  }));
+  const status = opts.status ?? '';
+  if (status === 'active') rows = rows.filter((r) => r.isActive && r.computedStatus !== 'expired');
+  else if (status === 'inactive') rows = rows.filter((r) => !r.isActive);
+  else if (status === 'expired') rows = rows.filter((r) => r.computedStatus === 'expired');
+
+  const by: Record<string, (a: AdminDiscountRow, b: AdminDiscountRow) => number> = {
+    newest: (a, b) => +b.createdAt - +a.createdAt,
+    oldest: (a, b) => +a.createdAt - +b.createdAt,
+    code: (a, b) => a.code.localeCompare(b.code),
+    used: (a, b) => b.usedCount - a.usedCount,
+  };
+  rows.sort(by[opts.sort ?? 'newest'] ?? by.newest);
+
+  const pageSize = Math.min(Math.max(opts.pageSize ?? 20, 1), 100);
+  const page = Math.max(opts.page ?? 1, 1);
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  return {
+    rows: rows.slice((page - 1) * pageSize, page * pageSize),
+    total: rows.length,
+    page: Math.min(page, pageCount),
+    pageCount,
+  };
+}
+
+export async function getAdminDiscountDetail(db: Db, discountId: string) {
+  const [row] = await db.select().from(discounts).where(eq(discounts.id, discountId)).limit(1);
+  if (!row) return null;
+  // "Successful sale" from the real model: paid orders that were not
+  // cancelled/refunded afterwards. Unpaid/pending orders are NOT sales.
+  const [stats] = await db
+    .select({
+      successfulOrders: sql`count(*) filter (where ${orders.paymentStatus} = 'paid' and ${orders.status} not in ('cancelled', 'refunded'))`,
+      successfulDiscountToman: sql`coalesce(sum(${orders.discountToman}) filter (where ${orders.paymentStatus} = 'paid' and ${orders.status} not in ('cancelled', 'refunded')), 0)`,
+      successfulSalesToman: sql`coalesce(sum(${orders.totalToman}) filter (where ${orders.paymentStatus} = 'paid' and ${orders.status} not in ('cancelled', 'refunded')), 0)`,
+    })
+    .from(orders)
+    .where(eq(orders.discountCode, row.code));
+  const [allCount] = await db
+    .select({ n: count() })
+    .from(orders)
+    .where(eq(orders.discountCode, row.code));
+  return {
+    discount: { ...row, computedStatus: discountComputedStatus(row) },
+    stats: {
+      usedCount: row.usedCount,
+      ordersWithCode: Number(allCount?.n ?? 0),
+      successfulOrders: Number(stats?.successfulOrders ?? 0),
+      successfulDiscountToman: Number(stats?.successfulDiscountToman ?? 0),
+      successfulSalesToman: Number(stats?.successfulSalesToman ?? 0),
+    },
+  };
+}
+
+export async function createDiscount(db: Db, actorUserId: string, input: DiscountInput) {
+  assertDiscountInput(input);
+  const code = normalizeDiscountCode(input.code);
+  await assertDiscountCodeAvailable(db, code);
+  const [row] = await db
+    .insert(discounts)
+    .values({
+      code,
+      kind: input.kind,
+      percent: input.kind === 'percent' ? (input.percent as number) : 0,
+      amountToman: input.kind === 'fixed' ? (input.amountToman as number) : null,
+      audience: input.audience ?? null,
+      activeFrom: input.activeFrom ?? null,
+      activeUntil: input.activeUntil ?? null,
+      minSubtotalToman: input.minSubtotalToman ?? null,
+      maxUses: input.maxUses ?? null,
+      maxUsesPerCustomer: input.maxUsesPerCustomer ?? null,
+      noteFa: input.noteFa ?? null,
+      isActive: input.isActive ?? true,
+    })
+    .returning();
+  await auditDiscount(db, actorUserId, 'admin_discount_created', row.id, { code: row.code });
+  return row;
+}
+
+export async function updateDiscount(
+  db: Db,
+  actorUserId: string,
+  discountId: string,
+  input: DiscountInput,
+) {
+  assertDiscountInput(input);
+  const [current] = await db.select().from(discounts).where(eq(discounts.id, discountId)).limit(1);
+  if (!current) throw new DiscountError('not_found', 'کد تخفیف یافت نشد.');
+  const code = normalizeDiscountCode(input.code);
+  await assertDiscountCodeAvailable(db, code, discountId);
+  const [row] = await db
+    .update(discounts)
+    .set({
+      code,
+      kind: input.kind,
+      percent: input.kind === 'percent' ? (input.percent as number) : 0,
+      amountToman: input.kind === 'fixed' ? (input.amountToman as number) : null,
+      audience: input.audience ?? null,
+      activeFrom: input.activeFrom ?? null,
+      activeUntil: input.activeUntil ?? null,
+      minSubtotalToman: input.minSubtotalToman ?? null,
+      maxUses: input.maxUses ?? null,
+      maxUsesPerCustomer: input.maxUsesPerCustomer ?? null,
+      noteFa: input.noteFa ?? null,
+      isActive: input.isActive ?? current.isActive,
+      updatedAt: new Date(),
+    })
+    .where(eq(discounts.id, discountId))
+    .returning();
+  await auditDiscount(db, actorUserId, 'admin_discount_updated', discountId, {
+    code: row.code,
+    fromCode: current.code,
+  });
+  return row;
+}
+
+export async function setDiscountActive(
+  db: Db,
+  actorUserId: string,
+  discountId: string,
+  isActive: boolean,
+) {
+  const [current] = await db
+    .select({ id: discounts.id, isActive: discounts.isActive })
+    .from(discounts)
+    .where(eq(discounts.id, discountId))
+    .limit(1);
+  if (!current) throw new DiscountError('not_found', 'کد تخفیف یافت نشد.');
+  const [row] = await db
+    .update(discounts)
+    .set({ isActive, updatedAt: new Date() })
+    .where(eq(discounts.id, discountId))
+    .returning();
+  await auditDiscount(db, actorUserId, isActive ? 'admin_discount_activated' : 'admin_discount_deactivated', discountId, {
+    from: current.isActive,
+    to: isActive,
+  });
+  return row;
+}
+
+/**
+ * Delete only when never redeemed. A used code's history lives on its
+ * orders; deleting it must never disturb them — deactivate instead.
+ */
+export async function deleteDiscount(db: Db, actorUserId: string, discountId: string) {
+  const [current] = await db.select().from(discounts).where(eq(discounts.id, discountId)).limit(1);
+  if (!current) throw new DiscountError('not_found', 'کد تخفیف یافت نشد.');
+  const [orderRow] = await db
+    .select({ n: count() })
+    .from(orders)
+    .where(eq(orders.discountCode, current.code));
+  if (current.usedCount > 0 || Number(orderRow?.n ?? 0) > 0) {
+    throw new DiscountError(
+      'has_redemptions',
+      'این کد استفاده شده است و قابل حذف نیست؛ برای توقف استفاده آن را غیرفعال کنید تا تاریخچهٔ سفارش‌ها حفظ شود.',
+    );
+  }
+  await db.delete(discounts).where(eq(discounts.id, discountId));
+  await auditDiscount(db, actorUserId, 'admin_discount_deleted', discountId, { code: current.code });
   return current;
 }
