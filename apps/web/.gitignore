@@ -12,6 +12,9 @@ public/brand/
 .env*.local
 .env
 
+# local embedded database (PGlite dev data)
+.local-db/
+
 # testing / types
 coverage/
 *.tsbuildinfo

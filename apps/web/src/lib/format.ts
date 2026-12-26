@@ -18,3 +18,22 @@ export function formatToman(value: number): string {
 export function formatQuantity(value: number, unitLabelFa: string): string {
   return `${faNumber.format(value)} ${unitLabelFa}`;
 }
+
+const faDate = new Intl.DateTimeFormat('fa-IR', { year: 'numeric', month: '2-digit', day: '2-digit' });
+const faDateTime = new Intl.DateTimeFormat('fa-IR', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** Date -> «۱۴۰۴/۰۹/۰۱» */
+export function formatDateFa(value: Date | string): string {
+  return faDate.format(new Date(value));
+}
+
+/** DateTime -> «۱۴۰۴/۰۹/۰۱، ۱۲:۳۰» */
+export function formatDateTimeFa(value: Date | string): string {
+  return faDateTime.format(new Date(value));
+}

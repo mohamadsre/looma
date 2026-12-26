@@ -2,13 +2,13 @@ import Link from 'next/link';
 import { Logo } from '@/components/brand/logo';
 import { Container } from '@/components/ui/container';
 import { InstagramIcon, MessageIcon } from '@/components/ui/icons';
-import { NAV_LINKS, SITE } from '@/lib/site';
+import { INSTAGRAM_URL, NAV_LINKS, SITE, whatsappUrl } from '@/lib/site';
 
 const SERVICE_LINKS = [
-  { label: 'خرید عمده', href: '/#wholesale' },
-  { label: 'سفارش نمونه پارچه', href: '/#samples' },
-  { label: 'کلکسیون پارچه', href: '/#collections' },
-  { label: 'درباره لوما', href: '/#story' },
+  { label: 'خرید عمده', href: '/wholesale' },
+  { label: 'تماس با ما', href: '/contact' },
+  { label: 'قوانین خرید و ارسال', href: '/rules' },
+  { label: 'درباره لوما', href: '/about' },
 ] as const;
 
 function FooterHeading({ children }: { children: string }) {
@@ -24,6 +24,7 @@ export function Footer() {
   const yearFa = new Intl.DateTimeFormat('fa-IR', { year: 'numeric' }).format(
     new Date(),
   );
+  const waUrl = whatsappUrl();
 
   return (
     <footer className="bg-cypress text-ivory">
@@ -31,26 +32,52 @@ export function Footer() {
         <div>
           <Logo variant="reversed" className="h-12" />
           <p className="mt-5 text-sm leading-7 text-ivory/75">
-            لوما — تأمین استاندارد پارچه برای بازار ایران؛ فروش خرده و عمده،
-            سفارش نمونه و استعلام قیمت، با مشخصات فنی شفاف.
+            لوما — فروشگاه تخصصی شال و روسری؛ فروش خرده و عمده با مشخصات فنی
+            شفاف، قیمت‌گذاری روشن و موجودی تأییدشده.
           </p>
           <div className="mt-6 flex items-center gap-2">
-            <span
-              role="img"
-              aria-label="اینستاگرام لوما — به‌زودی"
-              title="لینک اینستاگرام در فاز راه‌اندازی فعال می‌شود"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80"
-            >
-              <InstagramIcon className="h-5 w-5" />
-            </span>
-            <span
-              role="img"
-              aria-label="واتس‌اپ فروش — به‌زودی"
-              title="شماره واتس‌اپ فروش در فاز راه‌اندازی اعلام می‌شود"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80"
-            >
-              <MessageIcon className="h-5 w-5" />
-            </span>
+            {INSTAGRAM_URL ? (
+              <a
+                href={INSTAGRAM_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="اینستاگرام لوما"
+                title="اینستاگرام لوما"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80 transition-colors hover:border-gold hover:text-ivory"
+              >
+                <InstagramIcon className="h-5 w-5" />
+              </a>
+            ) : (
+              <span
+                role="img"
+                aria-label="اینستاگرام لوما — به‌زودی"
+                title="لینک اینستاگرام در فاز راه‌اندازی فعال می‌شود"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80"
+              >
+                <InstagramIcon className="h-5 w-5" />
+              </span>
+            )}
+            {waUrl ? (
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="گفت‌وگو در واتس‌اپ با فروش لوما"
+                title="واتس‌اپ فروش لوما"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80 transition-colors hover:border-gold hover:text-ivory"
+              >
+                <MessageIcon className="h-5 w-5" />
+              </a>
+            ) : (
+              <span
+                role="img"
+                aria-label="واتس‌اپ فروش — به‌زودی"
+                title="شماره واتس‌اپ فروش در فاز راه‌اندازی اعلام می‌شود"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-ivory/25 text-ivory/80"
+              >
+                <MessageIcon className="h-5 w-5" />
+              </span>
+            )}
           </div>
         </div>
 
@@ -97,7 +124,7 @@ export function Footer() {
           <span>© {yearFa} لوما — تمامی حقوق محفوظ است.</span>
           <span className="inline-flex items-center gap-2">
             <span aria-hidden="true" className="inline-block h-px w-8 bg-gold" />
-            نسخه نمایشی — فاز B
+            فروش خرده و عمده شال و روسری
           </span>
         </Container>
       </div>

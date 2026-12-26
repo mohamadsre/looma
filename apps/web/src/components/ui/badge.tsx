@@ -10,7 +10,7 @@ export type BadgeTone =
   | 'error';
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  demo: 'border-gold bg-gold/15 text-cypress',
+  demo: 'border-gold bg-gold text-cypress',
   /** Demonstration badge on Cypress/dark surfaces. */
   onDark: 'border-ivory/40 bg-ivory/10 text-ivory',
   neutral: 'border-hairline bg-white text-stone',

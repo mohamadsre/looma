@@ -14,26 +14,24 @@ import { NAV_LINKS, SITE } from '@/lib/site';
 import { cn } from '@/lib/cn';
 
 const iconButtonClass =
-  'inline-flex h-11 w-11 items-center justify-center rounded-lg text-cypress transition-colors hover:bg-white';
+  'relative inline-flex h-11 w-11 items-center justify-center rounded-lg text-cypress transition-colors hover:bg-white';
 
 function SearchForm({ className }: { className?: string }) {
   return (
-    <form
-      role="search"
-      className={cn('relative', className)}
-      onSubmit={(event) => event.preventDefault()}
-    >
+    <form role="search" action="/shop" method="get" className={cn('relative', className)}>
       <SearchIcon className="pointer-events-none absolute start-3 top-1/2 h-5 w-5 -translate-y-1/2 text-stone" />
       <input
         type="search"
-        aria-label="جستجوی پارچه"
-        placeholder="جستجوی نام پارچه یا کد کالا…"
-        title="جستجوی کالا در فاز C فعال می‌شود"
+        name="q"
+        aria-label="جستجوی کالا"
+        placeholder="جستجوی نام کالا یا کد کالا…"
         className="h-11 w-full rounded-[10px] border border-hairline bg-white pe-4 ps-10 text-sm text-charcoal placeholder:text-stone focus:border-gold focus:outline-none md:w-56 lg:w-64"
       />
     </form>
   );
 }
+
+export type HeaderCategoryLink = { label: string; href: string };
 
 type HeaderProps = {
   /**
@@ -41,11 +39,18 @@ type HeaderProps = {
    * (it reads the SVG master from disk) and passed in as a slot.
    */
   logo?: ReactNode;
+  cartCount?: number;
+  isLoggedIn?: boolean;
+  /** Active, menu-visible root categories from DB (admin-managed order). */
+  categoryLinks?: HeaderCategoryLink[];
 };
 
 /** Global header — structure follows the approved LOOMA_Web_Header artboard. */
-export function Header({ logo }: HeaderProps) {
+export function Header({ logo, cartCount = 0, isLoggedIn = false, categoryLinks = [] }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const navLinks = NAV_LINKS.flatMap((link) =>
+    link.menuSlot === 'categories' ? categoryLinks : [link],
+  );
 
   return (
     <header className="sticky top-0 z-40">
@@ -80,9 +85,9 @@ export function Header({ logo }: HeaderProps) {
           </Link>
 
           <nav aria-label="ناوبری اصلی" className="hidden items-center gap-7 lg:flex">
-            {NAV_LINKS.map((link) => (
+            {navLinks.map((link) => (
               <Link
-                key={link.href}
+                key={link.label}
                 href={link.href}
                 className="text-[15px] font-bold text-charcoal underline decoration-transparent decoration-2 underline-offset-8 transition-colors hover:text-cypress hover:decoration-gold"
               >
@@ -93,22 +98,22 @@ export function Header({ logo }: HeaderProps) {
 
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
             <SearchForm className="hidden md:block" />
-            <button
-              type="button"
-              aria-label="حساب کاربری"
-              title="ورود و ثبت‌نام در فاز E فعال می‌شود"
+            <Link
+              href={isLoggedIn ? '/account' : '/login'}
+              aria-label={isLoggedIn ? 'حساب کاربری' : 'ورود'}
+              title={isLoggedIn ? 'حساب کاربری' : 'ورود'}
               className={iconButtonClass}
             >
               <UserIcon className="h-6 w-6" />
-            </button>
-            <button
-              type="button"
-              aria-label="سبد خرید"
-              title="سبد خرید در فاز E فعال می‌شود"
-              className={iconButtonClass}
-            >
+            </Link>
+            <Link href="/cart" aria-label="سبد خرید" title="سبد خرید" className={iconButtonClass}>
               <ShoppingBagIcon className="h-6 w-6" />
-            </button>
+              {cartCount > 0 && (
+                <span className="absolute -end-0.5 -top-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 font-mono text-[11px] font-bold text-cypress ltr-id">
+                  {cartCount}
+                </span>
+              )}
+            </Link>
             <button
               type="button"
               aria-label={menuOpen ? 'بستن منو' : 'باز کردن منو'}
@@ -133,9 +138,9 @@ export function Header({ logo }: HeaderProps) {
           >
             <Container className="flex flex-col gap-1 py-4">
               <SearchForm className="mb-3 md:hidden" />
-              {NAV_LINKS.map((link) => (
+              {navLinks.map((link) => (
                 <Link
-                  key={link.href}
+                  key={link.label}
                   href={link.href}
                   onClick={() => setMenuOpen(false)}
                   className="rounded-lg px-3 py-3 font-bold text-charcoal transition-colors hover:bg-white hover:text-cypress"
