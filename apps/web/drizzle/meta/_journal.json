@@ -43,6 +43,13 @@
       "when": 1798304646343,
       "tag": "0005_purple_kate_bishop",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798307078664,
+      "tag": "0006_outgoing_falcon",
+      "breakpoints": true
     }
   ]
 }

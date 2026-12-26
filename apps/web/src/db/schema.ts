@@ -500,3 +500,50 @@ export const auditLogs = pgTable(
   },
   (t) => [index('audit_logs_created_idx').on(t.createdAt)],
 );
+
+/* ------------------------------------------- idempotency + rate limiting */
+/**
+ * Claim-first idempotency for sensitive operations (order/payment creation).
+ * A row is inserted (status='processing') BEFORE the operation runs; the
+ * unique (actor, operation, key) constraint guarantees a single owner even
+ * under concurrent duplicate submissions. On completion the row records the
+ * created resource so retries recover the original result instead of
+ * duplicating it. DB-level guarantee: works across server instances.
+ */
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    id: id(),
+    actorUserId: uuid('actor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    operation: text('operation').notNull(), // e.g. 'order.create'
+    idempotencyKey: text('idempotency_key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    status: text('status').notNull().default('processing'), // processing|completed|failed
+    resourceId: uuid('resource_id'), // created order id (order.create)
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('idempotency_keys_actor_op_key_uq').on(t.actorUserId, t.operation, t.idempotencyKey),
+    index('idempotency_keys_updated_idx').on(t.updatedAt),
+  ],
+);
+
+/**
+ * DB-backed fixed-window rate limiting. The bucket key embeds the window
+ * bucket (`<action>:<identifier>:<bucket>`), so counters are shared by all
+ * server instances against the same PostgreSQL — no Redis required.
+ * Expired rows are pruned opportunistically by the limiter itself.
+ */
+export const rateLimits = pgTable(
+  'rate_limits',
+  {
+    bucketKey: text('bucket_key').primaryKey(),
+    windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+    count: integer('count').notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('rate_limits_window_idx').on(t.windowStart)],
+);
