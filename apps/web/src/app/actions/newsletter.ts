@@ -1,8 +1,10 @@
 'use server';
 
+import { headers } from 'next/headers';
 import { z } from 'zod';
 import { getDb } from '@/db/client';
 import { newsletterSubscriptions } from '@/db/schema';
+import { rateLimit } from '@/lib/rate-limit';
 
 const schema = z.object({ email: z.email() });
 
@@ -18,6 +20,11 @@ export async function subscribeNewsletter(
     return { status: 'error', message: 'ایمیل معتبر وارد کنید.' };
   }
   const db = await getDb();
+  const h = await headers();
+  const ip = (h.get('x-forwarded-for') ?? 'local').split(',')[0].trim();
+  if (!(await rateLimit(db, `newsletter:${ip}`, 5, 10 * 60 * 1000))) {
+    return { status: 'error', message: 'تلاش‌های شما بیش از حد است؛ کمی بعد دوباره تلاش کنید.' };
+  }
   await db
     .insert(newsletterSubscriptions)
     .values({ email: parsed.data.email })

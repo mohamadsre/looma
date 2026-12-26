@@ -55,7 +55,7 @@ export async function registerAction(
   formData: FormData,
 ): Promise<AuthState> {
   const next = safeNextPath(String(formData.get('next') ?? ''));
-  if (!rateLimit(`register:${await clientKey()}`, 5, 10 * 60 * 1000)) {
+  if (!(await rateLimit(await getDb(), `register:${await clientKey()}`, 5, 10 * 60 * 1000))) {
     return { error: 'تلاش‌های ثبت‌نام بیش از حد است؛ کمی بعد تلاش کنید.' };
   }
   const parsed = registerSchema.safeParse({
@@ -97,7 +97,7 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
     return { error: parsed.error.issues[0]?.message ?? 'داده نامعتبر است.' };
   }
   const key = `login:${await clientKey()}:${parsed.data.phone}`;
-  if (!rateLimit(key, 6, 10 * 60 * 1000)) {
+  if (!(await rateLimit(await getDb(), key, 6, 10 * 60 * 1000))) {
     return { error: 'تلاش‌های ورود بیش از حد است؛ کمی بعد تلاش کنید.' };
   }
   const db = await getDb();
