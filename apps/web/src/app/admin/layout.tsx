@@ -13,6 +13,7 @@ const LINKS = [
   { href: '/admin', label: 'داشبورد' },
   { href: '/admin/customers', label: 'مشتریان' },
   { href: '/admin/products', label: 'محصولات و قیمت‌ها' },
+  { href: '/admin/categories', label: 'دسته‌بندی‌ها' },
   { href: '/admin/quotations', label: 'استعلام‌های عمده' },
   { href: '/admin/orders', label: 'سفارش‌ها' },
   { href: '/admin/suppliers', label: 'تأمین‌کنندگان' },
