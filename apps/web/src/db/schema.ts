@@ -164,6 +164,12 @@ export const products = pgTable(
     minSalePriceToman: integer('min_sale_price_toman'),
     careInstructionsFa: text('care_instructions_fa'),
     techSpecs: jsonb('tech_specs'),
+    // MVP finalization: description, size (قواره), season, order step, wholesale toggle.
+    descriptionFa: text('description_fa'),
+    sizeFa: text('size_fa'),
+    seasonFa: text('season_fa'),
+    orderStep: integer('order_step').notNull().default(1),
+    wholesaleEnabled: boolean('wholesale_enabled').notNull().default(true),
     status: text('status').notNull().default('active'), // active|draft|archived
     isFeatured: boolean('is_featured').notNull().default(false),
     isDemo: boolean('is_demo').notNull().default(false),
@@ -383,6 +389,7 @@ export const orderItems = pgTable(
     unitPriceToman: integer('unit_price_toman').notNull(),
     lineTotalToman: integer('line_total_toman').notNull(),
     purchaseCostToman: integer('purchase_cost_toman'), // per-unit cost at allocation (profit)
+    tierMinQty: integer('tier_min_qty'), // applied wholesale tier minimum (null = customer-specific price)
     supplierId: uuid('supplier_id').references(() => suppliers.id, { onDelete: 'set null' }), // snapshot for per-supplier profit
     supplySource: text('supply_source').notNull().default('physical'),
     verificationStatus: text('verification_status').notNull().default('not_required'), // not_required|pending|verified|rejected

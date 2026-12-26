@@ -8,7 +8,7 @@ export type SellingUnit = 'meter' | 'roll' | 'piece' | 'sample';
 export const SELLING_UNIT_LABELS_FA: Record<SellingUnit, string> = {
   meter: 'متر',
   roll: 'طاقه',
-  piece: 'قطعه',
+  piece: 'عدد',
   sample: 'نمونه',
 };
 

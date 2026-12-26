@@ -22,3 +22,15 @@ export function startingPriceToman(tiers: PriceTierLike[]): number | null {
   if (tiers.length === 0) return null;
   return Math.min(...tiers.map((t) => t.priceToman));
 }
+
+/** Effective order step for a unit (sample orders are always single units). */
+export function effectiveOrderStep(step: number | null | undefined, unit: string): number {
+  if (unit === 'sample') return 1;
+  const v = Math.trunc(step ?? 1);
+  return Number.isFinite(v) && v > 1 ? v : 1;
+}
+
+/** Quantity is valid when it is a positive multiple of the order step. */
+export function qtySatisfiesStep(qty: number, step: number): boolean {
+  return Number.isInteger(qty) && qty > 0 && (step <= 1 || qty % step === 0);
+}

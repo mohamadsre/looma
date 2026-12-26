@@ -28,12 +28,20 @@ async function loadTiers(
     );
 }
 
+export type PriceResolution = {
+  unitPriceToman: number;
+  /** Applied tier minimum (null when a per-customer price was used). */
+  tierMinQty: number | null;
+};
+
 /**
  * Server-side unit price resolution — the ONLY way prices are computed.
  * Order: authorized per-customer price → audience tier for qty.
+ * When the product has wholesale selling disabled, non-retail audiences
+ * fall back to retail tiers (per-customer prices still apply).
  * Returns null when no price is configured for the unit/qty.
  */
-export async function resolveUnitPrice(
+export async function resolvePriceDetail(
   db: Db,
   args: {
     productId: string;
@@ -41,8 +49,9 @@ export async function resolveUnitPrice(
     unit: SellingUnit;
     qty: number;
     customerId?: string | null;
+    wholesaleEnabled?: boolean;
   },
-): Promise<number | null> {
+): Promise<PriceResolution | null> {
   if (args.customerId) {
     const [override] = await db
       .select()
@@ -55,10 +64,28 @@ export async function resolveUnitPrice(
         ),
       )
       .limit(1);
-    if (override) return override.priceToman;
+    if (override) return { unitPriceToman: override.priceToman, tierMinQty: null };
   }
-  const tiers = await loadTiers(db, args.productId, args.audience, args.unit);
-  return pickTier(tiers, args.qty)?.priceToman ?? null;
+  const audience: Audience =
+    args.audience !== 'retail' && args.wholesaleEnabled === false ? 'retail' : args.audience;
+  const tiers = await loadTiers(db, args.productId, audience, args.unit);
+  const tier = pickTier(tiers, args.qty);
+  return tier ? { unitPriceToman: tier.priceToman, tierMinQty: tier.minQty } : null;
+}
+
+export async function resolveUnitPrice(
+  db: Db,
+  args: {
+    productId: string;
+    audience: Audience;
+    unit: SellingUnit;
+    qty: number;
+    customerId?: string | null;
+    wholesaleEnabled?: boolean;
+  },
+): Promise<number | null> {
+  const resolved = await resolvePriceDetail(db, args);
+  return resolved?.unitPriceToman ?? null;
 }
 
 /** All tiers for a product (optionally one audience/unit) — PDP tier tables. */

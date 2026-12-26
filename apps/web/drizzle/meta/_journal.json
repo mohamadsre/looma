@@ -36,6 +36,13 @@
       "when": 1798298352119,
       "tag": "0004_flashy_hellcat",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798304646343,
+      "tag": "0005_purple_kate_bishop",
+      "breakpoints": true
     }
   ]
 }
