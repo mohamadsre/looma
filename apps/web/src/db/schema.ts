@@ -126,6 +126,11 @@ export const categories = pgTable('categories', {
   isActive: boolean('is_active').notNull().default(true),
   seoTitleFa: text('seo_title_fa'),
   seoDescFa: text('seo_desc_fa'),
+  // Admin-managed storefront presentation (Phase 2-B-1, additive):
+  // optional banner image by URL + alt text; main-menu visibility toggle.
+  imageUrl: text('image_url'),
+  imageAltFa: text('image_alt_fa'),
+  showInMenu: boolean('show_in_menu').notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
