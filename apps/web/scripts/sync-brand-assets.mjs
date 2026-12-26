@@ -6,6 +6,8 @@
  *   <repo>/assets/brand   -> public/brand/brand
  *   <repo>/assets/pattern -> public/brand/pattern
  *   <repo>/assets/graphic -> public/brand/graphic
+ *   <repo>/exports/png/pattern -> public/brand/pattern/png (raster pattern
+ *     masters, used as demo product imagery that PDFs can embed)
  *
  * The output folder is generated and gitignored. Runs automatically via
  * the predev / prebuild / pretest npm hooks.
@@ -22,6 +24,7 @@ const MAP = [
   ['assets/brand', 'public/brand/brand'],
   ['assets/pattern', 'public/brand/pattern'],
   ['assets/graphic', 'public/brand/graphic'],
+  ['exports/png/pattern', 'public/brand/pattern/png'],
 ];
 
 let copied = 0;

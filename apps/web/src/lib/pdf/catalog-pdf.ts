@@ -14,10 +14,11 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PDFDocument, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import { PDFDocument, rgb, type PDFImage, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import QRCode from 'qrcode';
 import fontkit from '@pdf-lib/fontkit';
 import arabicReshaperPkg from 'arabic-reshaper';
-import { formatDateFa, formatNumber, formatQuantity } from '@/lib/format';
+import { formatDateFa, formatDateTimeFa, formatNumber, formatQuantity } from '@/lib/format';
 import { SITE } from '@/lib/site';
 import type { SellingUnit } from '@/modules/catalog/types';
 import type { CatalogProduct } from '@/modules/catalog/service';
@@ -33,7 +34,7 @@ const { convertArabic } = arabicReshaperPkg as unknown as {
 /* Persian shaping                                                     */
 /* ------------------------------------------------------------------ */
 
-const LETTER_RUN = /[\u0621-\u064A\u064B-\u0652\u0671-\u06D3]+/g;
+const LETTER_RUN = /[\u0621-\u064A\u064B-\u0652\u0671-\u06D3\u200C]+/g;
 const FA_DIGIT_RUN = /[\u0660-\u066C\u06F0-\u06F9]+/g;
 
 function tokenVisual(token: string): string {
@@ -44,7 +45,7 @@ function tokenVisual(token: string): string {
   const re = new RegExp(`${LETTER_RUN.source}|${FA_DIGIT_RUN.source}|[0-9]+|.`, 'g');
   for (const m of token.matchAll(re)) {
     const t = m[0];
-    if (/^[\u0621-\u064A\u064B-\u0652\u0671-\u06D3]+$/.test(t)) segs.push({ kind: 'letters', text: t });
+    if (/^[\u0621-\u064A\u064B-\u0652\u0671-\u06D3\u200C]+$/.test(t)) segs.push({ kind: 'letters', text: t });
     else if (/^[\u0660-\u066C\u06F0-\u06F9]+$/.test(t) || /^[0-9]+$/.test(t)) segs.push({ kind: 'digits', text: t });
     else segs.push({ kind: 'other', text: t });
   }
@@ -61,7 +62,7 @@ function tokenVisual(token: string): string {
   }
   return merged
     .reverse()
-    .map((s) => (s.kind === 'letters' ? [...convertArabic(s.text)].reverse().join('') : s.text))
+    .map((s) => (s.kind === 'letters' ? convertArabic(s.text) : s.text))
     .join('');
 }
 
@@ -165,6 +166,18 @@ function drawFa(
   page.drawText(visual, { x: xRight - w, y: yBaseline, size, font, color });
 }
 
+function drawFaLeft(
+  page: PDFPage,
+  text: string,
+  xLeft: number,
+  yBaseline: number,
+  font: PDFFont,
+  size: number,
+  color: RGB,
+) {
+  page.drawText(faVisual(text), { x: xLeft, y: yBaseline, size, font, color });
+}
+
 function wrapFaLines(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
   if (!text) return [];
   const words = text.split(/\s+/).filter(Boolean);
@@ -240,7 +253,7 @@ function unitLabel(unit: string): string {
   return SELLING_UNIT_LABELS_FA[unit as SellingUnit] ?? unit;
 }
 
-function sellingUnitsOf(p: CatalogProduct): SellingUnit[] {
+function sellingUnitsOf(p: CatalogPdfProduct): SellingUnit[] {
   const raw: unknown = p.sellingUnits;
   if (!Array.isArray(raw)) return [];
   return raw.filter((u): u is SellingUnit => typeof u === 'string');
@@ -278,7 +291,15 @@ function availabilityText(p: CatalogProduct, sellable?: SellableStock | null): s
   }
 }
 
-function techSpecRows(p: CatalogProduct): [string, string][] {
+export type CatalogPdfProduct = Pick<
+  CatalogProduct,
+  | 'sku' | 'slug' | 'nameFa' | 'brandName' | 'supplySourceType' | 'composition'
+  | 'widthCm' | 'gsm' | 'weightGrams' | 'weaveType' | 'colorFa' | 'colorCode'
+  | 'pattern' | 'texture' | 'applicationFa' | 'originCountry' | 'moq'
+  | 'sellingUnits' | 'sampleAvailable' | 'careInstructionsFa' | 'techSpecs'
+>;
+
+function techSpecRows(p: CatalogPdfProduct): [string, string][] {
   const raw: unknown = p.techSpecs;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
   return Object.entries(raw as Record<string, unknown>)
@@ -286,7 +307,7 @@ function techSpecRows(p: CatalogProduct): [string, string][] {
     .map(([k, v]) => [k, String(v)] as [string, string]);
 }
 
-function specRows(p: CatalogProduct): [string, string][] {
+function specRows(p: CatalogPdfProduct): [string, string][] {
   const units = sellingUnitsOf(p);
   const colorLine =
     [p.colorFa, p.colorCode ? `کد رنگ: ${p.colorCode}` : null].filter(Boolean).join(' — ') || null;
@@ -499,18 +520,207 @@ function stampFooters(doc: PDFDocument, fonts: FontSet, docLabel: string) {
 /* Public generators                                                   */
 /* ------------------------------------------------------------------ */
 
-export async function generateProductSpecPdf(
-  product: CatalogProduct,
-  tiers: PdfTierRow[],
-  sellable?: SellableStock | null,
-): Promise<Uint8Array> {
+/* ------------------------------------------------ product catalog (Phase I) */
+/*
+ * Per-product digital catalog: cover with brand logo + selected-color hero
+ * image, full specs, QR to the live product page. Owner decision: the
+ * catalog carries NO sales section — prices and stock live on the PDP
+ * (live DB values), so a downloaded catalog never implies per-color
+ * pricing/stock that the system does not track. The downloaded file is a
+ * snapshot stamped with its generation time.
+ */
+
+export type ProductCatalogPdfInput = {
+  product: CatalogPdfProduct;
+  categoryNameFa: string | null;
+  variant: { nameFa: string; colorCode: string | null } | null;
+  hero: { url: string; altFa: string | null } | null;
+  galleryImages: { url: string; altFa: string | null }[];
+  contact: PdfContactInfo;
+  generatedAt: Date;
+};
+
+const logoBytesCache = new Map<string, Buffer>();
+function loadLogoBytes(file = 'logo-primary.png'): Buffer | null {
+  const cached = logoBytesCache.get(file);
+  if (cached) return cached;
+  try {
+    const bytes = readFileSync(join(process.cwd(), 'src/lib/pdf-assets', file));
+    logoBytesCache.set(file, bytes);
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+/** Fetch + embed a JPG/PNG image; SVG/WebP or any failure yields null (graceful). */
+async function fetchImageEmbed(doc: PDFDocument, url: string): Promise<PDFImage | null> {
+  try {
+    const absolute =
+      url.startsWith('http://') || url.startsWith('https://') ? url : new URL(url, SITE.url).toString();
+    const res = await fetch(absolute, { signal: AbortSignal.timeout(6000), redirect: 'follow' });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength === 0 || buf.byteLength > 3 * 1024 * 1024) return null;
+    if (buf[0] === 0xff && buf[1] === 0xd8) return await doc.embedJpg(buf);
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return await doc.embedPng(buf);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function drawImageContain(page: PDFPage, img: PDFImage, box: { x: number; yTop: number; w: number; h: number }) {
+  const scale = Math.min(box.w / img.width, box.h / img.height);
+  const dw = img.width * scale;
+  const dh = img.height * scale;
+  page.drawImage(img, {
+    x: box.x + (box.w - dw) / 2,
+    y: box.yTop - (box.h - dh) / 2 - dh,
+    width: dw,
+    height: dh,
+  });
+}
+
+function hexColor(hex: string | null): RGB | null {
+  if (!hex || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return null;
+  return rgb(
+    parseInt(hex.slice(1, 3), 16) / 255,
+    parseInt(hex.slice(3, 5), 16) / 255,
+    parseInt(hex.slice(5, 7), 16) / 255,
+  );
+}
+
+export async function generateProductCatalogPdf(input: ProductCatalogPdfInput): Promise<Uint8Array> {
+  const { product, variant, hero, contact, generatedAt } = input;
   const doc = await PDFDocument.create();
+  doc.setTitle(`کاتالوگ ${product.nameFa} | LOOMA`);
+  doc.setAuthor('LOOMA');
+  doc.setSubject('کاتالوگ دیجیتال محصول');
+  doc.setKeywords([product.sku, 'LOOMA', 'پارچه', 'کاتالوگ']);
+  doc.setCreator('LOOMA');
   const fonts = await embedFonts(doc);
-  const ctx: Ctx = { doc, fonts, page: doc.addPage([PAGE_W, PAGE_H]), y: 0, bandTitle: 'مشخصات فنی محصول' };
-  drawBand(ctx, ctx.bandTitle);
-  ctx.y = PAGE_H - 58 - 34;
-  drawProductBlock(ctx, product, tiers, sellable);
-  stampFooters(doc, fonts, 'مشخصات فنی محصول');
+  const ctx: Ctx = { doc, fonts, page: doc.addPage([PAGE_W, PAGE_H]), y: 0, bandTitle: 'کاتالوگ اختصاصی محصول' };
+  const { page } = ctx;
+
+  // Cover band with brand logo.
+  const BAND_H = 118;
+  page.drawRectangle({ x: 0, y: PAGE_H - BAND_H, width: PAGE_W, height: BAND_H, color: CYPRUS });
+  page.drawRectangle({ x: 0, y: PAGE_H - BAND_H - 3, width: PAGE_W, height: 3, color: GOLD });
+  const logoBytes = loadLogoBytes('logo-monogram-white.png');
+  if (logoBytes) {
+    const logo = await doc.embedPng(logoBytes);
+    const logoH = 58;
+    const logoW = (logo.width / logo.height) * logoH;
+    page.drawImage(logo, { x: PAGE_W - MARGIN - logoW, y: PAGE_H - BAND_H + (BAND_H - logoH) / 2, width: logoW, height: logoH });
+  } else {
+    page.drawText('LOOMA', { x: PAGE_W - MARGIN - 90, y: PAGE_H - 68, size: 20, font: fonts.bold, color: IVORY });
+  }
+  page.drawText('LOOMA TEXTILES', { x: MARGIN, y: PAGE_H - 62, size: 10, font: fonts.medium, color: IVORY });
+  ctx.y = PAGE_H - BAND_H - 40;
+
+  // Hero image (selected color) or an honest empty placeholder.
+  const heroBoxH = 300;
+  ensureSpace(ctx, heroBoxH + 24);
+  const heroTop = ctx.y;
+  page.drawRectangle({ x: MARGIN, y: heroTop - heroBoxH, width: CONTENT_W, height: heroBoxH, color: IVORY_TINT, borderColor: HAIRLINE, borderWidth: 0.75 });
+  const heroImg = hero ? await fetchImageEmbed(doc, hero.url) : null;
+  if (heroImg) {
+    drawImageContain(page, heroImg, { x: MARGIN, yTop: heroTop, w: CONTENT_W, h: heroBoxH });
+  } else {
+    drawFa(page, 'تصویر محصول ثبت نشده است', PAGE_W / 2 + 90, heroTop - heroBoxH / 2, fonts.medium, 12, STONE);
+  }
+  ctx.y = heroTop - heroBoxH - 28;
+
+  // Title block: product name, SKU, collection, selected color.
+  drawFa(page, product.nameFa, PAGE_W - MARGIN, ctx.y, fonts.bold, 21, CYPRUS);
+  ctx.y -= 28;
+  const collection = product.brandName || input.categoryNameFa;
+  if (collection) {
+    drawFa(page, collection, PAGE_W - MARGIN, ctx.y, fonts.medium, 12.5, STONE);
+  }
+  page.drawText(product.sku, { x: MARGIN, y: ctx.y - 1, size: 12, font: fonts.bold, color: STONE });
+  ctx.y -= 24;
+  if (variant) {
+    const chip = hexColor(variant.colorCode);
+    if (chip) {
+      page.drawRectangle({ x: PAGE_W - MARGIN - 16, y: ctx.y - 3, width: 16, height: 16, color: chip, borderColor: HAIRLINE, borderWidth: 0.75 });
+    }
+    drawFa(page, `رنگ انتخاب‌شده: ${variant.nameFa}${variant.colorCode ? ` — کد رنگ: ${variant.colorCode}` : ''}`, PAGE_W - MARGIN - (chip ? 26 : 0), ctx.y + 1, fonts.bold, 12.5, CHARCOAL);
+    ctx.y -= 24;
+  }
+  if (product.supplySourceType === 'looma_exclusive') {
+    drawFa(page, 'تولید اختصاصی LOOMA', PAGE_W - MARGIN, ctx.y, fonts.bold, 11.5, GOLD);
+    ctx.y -= 22;
+  }
+  page.drawLine({ start: { x: MARGIN, y: ctx.y }, end: { x: PAGE_W - MARGIN, y: ctx.y }, thickness: 1, color: GOLD });
+  ctx.y -= 26;
+
+  // Specs (sales terms like MOQ/sample are PDP concerns, not catalog content).
+  sectionTitle(ctx, 'مشخصات محصول');
+  const rows = specRows(product)
+    .filter(([label]) => label !== 'حداقل سفارش' && label !== 'نمونه')
+    .map(([label, value]) =>
+      label === 'رنگ' && variant
+        ? ([label, `${variant.nameFa}${variant.colorCode ? ` — کد رنگ: ${variant.colorCode}` : ''}`] as [string, string])
+        : ([label, value] as [string, string]),
+    );
+  specTable(ctx, rows);
+  ctx.y -= 10;
+
+  // Additional color/product images as thumbnails (embeddable ones only;
+  // a section of empty boxes would look broken, so it is skipped entirely).
+  const thumbs = input.galleryImages.filter((g) => g.url !== hero?.url).slice(0, 3);
+  const embeddedThumbs: PDFImage[] = [];
+  for (const t of thumbs) {
+    const img = await fetchImageEmbed(doc, t.url);
+    if (img) embeddedThumbs.push(img);
+  }
+  if (embeddedThumbs.length > 0) {
+    ensureSpace(ctx, 180);
+    sectionTitle(ctx, 'تصاویر محصول');
+    const gap = 12;
+    const tw = (CONTENT_W - gap * (embeddedThumbs.length - 1)) / embeddedThumbs.length;
+    const th = 118;
+    let tx = PAGE_W - MARGIN - tw;
+    for (const img of embeddedThumbs) {
+      ctx.page.drawRectangle({ x: tx, y: ctx.y - th, width: tw, height: th, color: IVORY_TINT, borderColor: HAIRLINE, borderWidth: 0.75 });
+      drawImageContain(ctx.page, img, { x: tx, yTop: ctx.y, w: tw, h: th });
+      tx -= tw + gap;
+    }
+    ctx.y -= th + 22;
+  }
+
+  // Contact + QR to the live product page.
+  sectionTitle(ctx, 'تماس و سفارش');
+  ensureSpace(ctx, 170);
+  const productUrl = `${SITE.url.replace(/\/+$/, '')}/products/${product.slug}`;
+  const qrBuffer = await QRCode.toBuffer(productUrl, {
+    width: 512,
+    margin: 1,
+    color: { dark: '#143632', light: '#FFFFFF' },
+  });
+  const qrImg = await doc.embedPng(qrBuffer);
+  const qrSize = 104;
+  ctx.page.drawImage(qrImg, { x: MARGIN, y: ctx.y - qrSize, width: qrSize, height: qrSize });
+  const contactTextX = MARGIN + qrSize + 16;
+  drawFaLeft(ctx.page, 'برای مشاهده و سفارش آنلاین اسکن کنید', contactTextX, ctx.y - 16, fonts.bold, 11.5, CHARCOAL);
+  let contactY = ctx.y - 40;
+  const contactLines: string[] = [`سایت لوما: ${siteHost()}`];
+  if (contact.whatsappNumber) {
+    const digits = contact.whatsappNumber.replace(/[^\d]/g, '');
+    if (digits) contactLines.push(`واتس‌اپ فروش: +${digits}`);
+  }
+  if (contact.instagram) contactLines.push(`اینستاگرام لوما: ${contact.instagram}`);
+  for (const line of contactLines) {
+    drawFaLeft(ctx.page, line, contactTextX, contactY, fonts.medium, 11.5, STONE);
+    contactY -= 20;
+  }
+  ctx.y = Math.min(ctx.y - qrSize, contactY) - 14;
+  drawFa(ctx.page, `تاریخ تهیه کاتالوگ: ${formatDateTimeFa(generatedAt)}`, PAGE_W - MARGIN, ctx.y, fonts.regular, 10, STONE);
+  ctx.y -= 20;
+
+  stampFooters(doc, fonts, 'کاتالوگ اختصاصی محصول');
   return doc.save();
 }
 

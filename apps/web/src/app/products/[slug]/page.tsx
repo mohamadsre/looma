@@ -5,8 +5,7 @@ import { getDb } from '@/db/client';
 import { addToCartAction } from '@/app/cart/actions';
 import { AvailabilityBadge, AvailabilityExplanation } from '@/components/catalog/availability-badge';
 import { ProductCard } from '@/components/catalog/product-card';
-import { ProductGallery } from '@/components/catalog/product-gallery';
-import { PurchasePanel } from '@/components/catalog/purchase-panel';
+import { ProductInteractive } from '@/components/catalog/product-interactive';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Container } from '@/components/ui/container';
@@ -24,8 +23,8 @@ import { and, eq } from 'drizzle-orm';
 import { supplySourceLabel } from '@/modules/catalog/types';
 import { JsonLd } from '@/components/seo/json-ld';
 import { CompareToggle } from '@/components/catalog/compare-toggle';
-import { DownloadIcon } from '@/components/ui/icons';
-import { SITE, WHATSAPP_DIGITS } from '@/lib/site';
+import { SITE, WHATSAPP_DIGITS, INSTAGRAM_URL } from '@/lib/site';
+import { catalogCompleteness, resolveCatalogHero } from '@/modules/catalog/catalog';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,6 +88,43 @@ export default async function ProductPage({ params, searchParams }: Props) {
       .where(and(eq(customerPrices.customerId, customerId), eq(customerPrices.productId, p.id)));
     for (const row of overrideRows) customerPriceOverrides[row.unit as SellingUnit] = row.priceToman;
   }
+
+  // Digital catalog (Phase I): variant-aware preview; gated by product
+  // setting + completeness (owner decision: no sales data in the catalog).
+  const activeVariantLites = variants
+    .filter((v) => v.isActive)
+    .map((v) => ({ id: v.id, nameFa: v.nameFa, colorCode: v.colorCode, skuSuffix: v.skuSuffix }));
+  const defaultVariant = activeVariantLites[0] ?? null;
+  const catalogState = catalogCompleteness({
+    composition: p.composition,
+    widthCm: p.widthCm,
+    hero: resolveCatalogHero(p.media, defaultVariant?.id ?? null),
+  });
+  const catalogPreviewData =
+    p.catalogEnabled && catalogState.complete
+      ? {
+          collectionFa: p.brandName || p.categoryNameFa,
+          isExclusive: p.supplySourceType === 'looma_exclusive',
+          specFields: {
+            composition: p.composition,
+            widthCm: p.widthCm,
+            gsm: p.gsm,
+            weightGrams: p.weightGrams,
+            weaveType: p.weaveType,
+            colorFa: p.colorFa,
+            colorCode: p.colorCode,
+            pattern: p.pattern,
+            texture: p.texture,
+            applicationFa: p.applicationFa,
+            originCountry: p.originCountry,
+            brandName: p.brandName,
+            careInstructionsFa: p.careInstructionsFa,
+          },
+          siteHost: SITE.url.replace(/^https?:\/\//, '').replace(/\/+$/, ''),
+          whatsappDigits: WHATSAPP_DIGITS,
+          instagram: INSTAGRAM_URL,
+        }
+      : null;
 
   const toTiers = (rows: { minQty: number; priceToman: number }[]) =>
     rows.map((t) => ({ minQty: t.minQty, priceToman: t.priceToman })).sort((a, b) => a.minQty - b.minQty);
@@ -189,10 +225,26 @@ export default async function ProductPage({ params, searchParams }: Props) {
         </p>
       )}
 
-      <div className="grid gap-10 lg:grid-cols-2">
-        <ProductGallery media={p.media.map((m) => ({ id: m.id, kind: m.kind, url: m.url, altFa: m.altFa }))} />
-
-        <div>
+      <ProductInteractive
+        slug={p.slug}
+        media={p.media}
+        variants={activeVariantLites}
+        initialVariantId={defaultVariant?.id ?? null}
+        panel={{
+          productId: p.id,
+          slug: p.slug,
+          units,
+          tiersByUnit,
+          customerPrices: customerPriceOverrides,
+          moq: p.moq,
+          unavailable: p.availability.status === 'unavailable',
+          whatsappDigits: WHATSAPP_DIGITS,
+          productNameFa: p.nameFa,
+          productSku: p.sku,
+          action: addToCartAction,
+        }}
+        catalog={catalogPreviewData}
+        infoSlot={<>
           <div className="flex flex-wrap items-center gap-2">
             {p.supplySourceType === 'looma_exclusive' && <Badge tone="success">تولید اختصاصی LOOMA</Badge>}
             {p.isDemo && <Badge tone="demo">کالای نمایشی (DEMO)</Badge>}
@@ -238,36 +290,11 @@ export default async function ProductPage({ params, searchParams }: Props) {
             </p>
           )}
 
-          <div className="mt-7">
-            <PurchasePanel
-              productId={p.id}
-              slug={p.slug}
-              units={units}
-              tiersByUnit={tiersByUnit}
-              customerPrices={customerPriceOverrides}
-              whatsappDigits={WHATSAPP_DIGITS}
-              productNameFa={p.nameFa}
-              productSku={p.sku}
-              moq={p.moq}
-              variants={variants.map((v) => ({ id: v.id, nameFa: v.nameFa, colorCode: v.colorCode, skuSuffix: v.skuSuffix }))}
-              unavailable={p.availability.status === 'unavailable'}
-              action={addToCartAction}
-            />
-          </div>
+        </>}
+        belowPanelSlot={<>
 
           <div className="mt-4">
             <CompareToggle product={{ id: p.id, slug: p.slug, nameFa: p.nameFa }} />
-          </div>
-
-          <div className="mt-4">
-            <a
-              href={`/api/catalog/pdf/${p.slug}`}
-              download
-              className="inline-flex items-center gap-2 rounded-lg border border-cypress/40 bg-white px-4 py-2 text-sm font-bold text-cypress transition-colors hover:border-gold hover:bg-ivory"
-            >
-              <DownloadIcon className="h-4 w-4" />
-              دانلود مشخصات فنی (PDF)
-            </a>
           </div>
 
           {customerId && (
@@ -300,9 +327,9 @@ export default async function ProductPage({ params, searchParams }: Props) {
               </Button>
             </div>
           </div>
-        </div>
-      </div>
-
+        </>}
+        middleSlot={
+          <>
       {/* Tier pricing — public for all audiences (D1) */}
       <section aria-label="قیمت پلکانی" className="mt-14">
         <Eyebrow>قیمت‌گذاری</Eyebrow>
@@ -387,6 +414,10 @@ export default async function ProductPage({ params, searchParams }: Props) {
           </Text>
         </div>
       </section>
+
+          </>
+        }
+      />
 
       {/* Related */}
       {related.length > 0 && (

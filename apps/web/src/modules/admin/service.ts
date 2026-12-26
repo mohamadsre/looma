@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, not, or, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import {
   articles,
@@ -15,6 +15,7 @@ import {
   payments,
   priceTiers,
   productMedia,
+  productVariants,
   products,
   quotationItems,
   quotations,
@@ -223,7 +224,7 @@ function assertAboveMinPrice(minSalePriceToman: number | null, priceToman: numbe
 export async function getAdminProduct(db: Db, productId: string) {
   const [product] = await db.select().from(products).where(eq(products.id, productId)).limit(1);
   if (!product) return null;
-  const [tiers, productLots, customerPricesRows, allCategories, offerRows, mediaRows] = await Promise.all([
+  const [tiers, productLots, customerPricesRows, allCategories, offerRows, mediaRows, variantRows] = await Promise.all([
     db.select().from(priceTiers).where(eq(priceTiers.productId, productId)).orderBy(priceTiers.audience, priceTiers.unit, priceTiers.minQty),
     db.select().from(lots).where(eq(lots.productId, productId)).orderBy(desc(lots.receivedAt)),
     db.select().from(customerPrices).where(eq(customerPrices.productId, productId)),
@@ -235,12 +236,17 @@ export async function getAdminProduct(db: Db, productId: string) {
       .where(eq(supplierOffers.productId, productId))
       .orderBy(supplierOffers.verificationStatus, suppliers.name),
     db.select().from(productMedia).where(eq(productMedia.productId, productId)).orderBy(productMedia.sortOrder),
+    db
+      .select()
+      .from(productVariants)
+      .where(eq(productVariants.productId, productId))
+      .orderBy(productVariants.sortOrder),
   ]);
   const lotIds = productLots.map((l) => l.id);
   const invRows = lotIds.length
     ? await db.select().from(inventory).where(inArray(inventory.lotId, lotIds))
     : [];
-  return { product, tiers, lots: productLots, inventoryByLot: new Map(invRows.map((r) => [r.lotId, r])), customerPrices: customerPricesRows, categories: allCategories, offers: offerRows, media: mediaRows };
+  return { product, tiers, lots: productLots, inventoryByLot: new Map(invRows.map((r) => [r.lotId, r])), customerPrices: customerPricesRows, categories: allCategories, offers: offerRows, media: mediaRows, variants: variantRows };
 }
 
 export type ProductUpdateInput = {
@@ -283,7 +289,7 @@ export async function updateAdminProduct(db: Db, actorUserId: string, productId:
   }
   const [row] = await db
     .update(products)
-    .set({ ...input, updatedAt: new Date() })
+    .set({ ...input, updatedAt: new Date(), catalogUpdatedAt: new Date() })
     .where(eq(products.id, productId))
     .returning();
   if (row) {
@@ -789,26 +795,52 @@ export async function setCustomerCreditTerms(
 
 /* ---------------------------------------------------------- product media */
 
+async function touchCatalog(db: Db, productId: string) {
+  await db.update(products).set({ catalogUpdatedAt: new Date() }).where(eq(products.id, productId));
+}
+
+async function clearCatalogHeroes(db: Db, productId: string, variantId: string | null, exceptMediaId?: string) {
+  const conditions = [eq(productMedia.productId, productId), eq(productMedia.isCatalogHero, true)];
+  conditions.push(variantId ? eq(productMedia.variantId, variantId) : sql`${productMedia.variantId} IS NULL`);
+  if (exceptMediaId) conditions.push(not(eq(productMedia.id, exceptMediaId)));
+  await db.update(productMedia).set({ isCatalogHero: false }).where(and(...conditions));
+}
+
 export async function addProductMedia(
   db: Db,
   actorUserId: string,
   productId: string,
-  input: { kind: string; url: string; altFa: string | null },
+  input: { kind: string; url: string; altFa: string | null; variantId: string | null; isCatalogHero: boolean },
 ) {
   const existing = await db
     .select({ id: productMedia.id })
     .from(productMedia)
     .where(eq(productMedia.productId, productId));
-  const [row] = await db
-    .insert(productMedia)
-    .values({ productId, kind: input.kind, url: input.url, altFa: input.altFa, sortOrder: existing.length })
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    if (input.isCatalogHero) {
+      await clearCatalogHeroes(tx, productId, input.variantId);
+    }
+    const [inserted] = await tx
+      .insert(productMedia)
+      .values({
+        productId,
+        kind: input.kind,
+        url: input.url,
+        altFa: input.altFa,
+        variantId: input.variantId,
+        isCatalogHero: input.isCatalogHero,
+        sortOrder: existing.length,
+      })
+      .returning();
+    return inserted;
+  });
+  await touchCatalog(db, productId);
   await db.insert(auditLogs).values({
     actorUserId,
     action: 'admin_media_added',
     entityType: 'product',
     entityId: productId,
-    meta: { mediaId: row.id, kind: input.kind },
+    meta: { mediaId: row.id, kind: input.kind, variantId: input.variantId, isCatalogHero: input.isCatalogHero },
   });
   return row;
 }
@@ -816,12 +848,102 @@ export async function addProductMedia(
 export async function deleteProductMedia(db: Db, actorUserId: string, mediaId: string) {
   const [row] = await db.delete(productMedia).where(eq(productMedia.id, mediaId)).returning();
   if (row) {
+    await touchCatalog(db, row.productId);
     await db.insert(auditLogs).values({
       actorUserId,
       action: 'admin_media_deleted',
       entityType: 'product',
       entityId: row.productId,
       meta: { mediaId, kind: row.kind },
+    });
+  }
+  return row ?? null;
+}
+
+export async function setMediaCatalogHero(db: Db, actorUserId: string, mediaId: string, on: boolean) {
+  const [current] = await db.select().from(productMedia).where(eq(productMedia.id, mediaId)).limit(1);
+  if (!current) return null;
+  await db.transaction(async (tx) => {
+    if (on) await clearCatalogHeroes(tx, current.productId, current.variantId, mediaId);
+    await tx.update(productMedia).set({ isCatalogHero: on }).where(eq(productMedia.id, mediaId));
+  });
+  await touchCatalog(db, current.productId);
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action: on ? 'admin_media_catalog_hero_set' : 'admin_media_catalog_hero_cleared',
+    entityType: 'product',
+    entityId: current.productId,
+    meta: { mediaId, variantId: current.variantId },
+  });
+  return { ...current, isCatalogHero: on };
+}
+
+export async function setMediaVariant(db: Db, actorUserId: string, mediaId: string, variantId: string | null) {
+  const [current] = await db.select().from(productMedia).where(eq(productMedia.id, mediaId)).limit(1);
+  if (!current) return null;
+  await db.transaction(async (tx) => {
+    if (current.isCatalogHero) {
+      // Moving a hero into another scope: it must not leave two heroes there.
+      await clearCatalogHeroes(tx, current.productId, variantId, mediaId);
+    }
+    await tx.update(productMedia).set({ variantId }).where(eq(productMedia.id, mediaId));
+  });
+  await touchCatalog(db, current.productId);
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action: 'admin_media_variant_changed',
+    entityType: 'product',
+    entityId: current.productId,
+    meta: { mediaId, fromVariantId: current.variantId, variantId },
+  });
+  return { ...current, variantId };
+}
+
+export async function moveProductMedia(db: Db, actorUserId: string, mediaId: string, direction: 'up' | 'down') {
+  const [current] = await db.select().from(productMedia).where(eq(productMedia.id, mediaId)).limit(1);
+  if (!current) return null;
+  const siblings = await db
+    .select()
+    .from(productMedia)
+    .where(eq(productMedia.productId, current.productId))
+    .orderBy(productMedia.sortOrder, productMedia.id);
+  const idx = siblings.findIndex((m) => m.id === mediaId);
+  const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) return current;
+  const other = siblings[swapIdx];
+  await db.transaction(async (tx) => {
+    await tx.update(productMedia).set({ sortOrder: other.sortOrder }).where(eq(productMedia.id, current.id));
+    await tx.update(productMedia).set({ sortOrder: current.sortOrder }).where(eq(productMedia.id, other.id));
+  });
+  await touchCatalog(db, current.productId);
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action: 'admin_media_reordered',
+    entityType: 'product',
+    entityId: current.productId,
+    meta: { mediaId, direction },
+  });
+  return current;
+}
+
+export async function updateCatalogSettings(
+  db: Db,
+  actorUserId: string,
+  productId: string,
+  input: { enabled: boolean; template: string },
+) {
+  const [row] = await db
+    .update(products)
+    .set({ catalogEnabled: input.enabled, catalogTemplate: input.template, catalogUpdatedAt: new Date() })
+    .where(eq(products.id, productId))
+    .returning();
+  if (row) {
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'admin_catalog_settings_changed',
+      entityType: 'product',
+      entityId: productId,
+      meta: { enabled: input.enabled, template: input.template },
     });
   }
   return row ?? null;

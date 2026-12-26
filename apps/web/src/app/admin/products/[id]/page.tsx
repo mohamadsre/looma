@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getDb } from '@/db/client';
-import { addMediaAction, createLotAction, deleteMediaAction, lotQcAction, replaceTiersAction, setOfferVerificationAction, updateProductAction } from '../../actions';
+import { addMediaAction, createLotAction, deleteMediaAction, lotQcAction, moveMediaAction, replaceTiersAction, setMediaHeroAction, setMediaVariantAction, setOfferVerificationAction, updateCatalogSettingsAction, updateProductAction } from '../../actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Heading, Text } from '@/components/ui/typography';
-import { formatDateFa, formatNumber, formatToman } from '@/lib/format';
+import { formatDateFa, formatDateTimeFa, formatNumber, formatToman } from '@/lib/format';
+import { catalogCompleteness, resolveCatalogHero } from '@/modules/catalog/catalog';
 import { getAdminProduct } from '@/modules/admin/service';
 import { SELLING_UNIT_LABELS_FA, SUPPLY_SOURCE_LABELS_FA, type SellingUnit, type SupplySourceType } from '@/modules/catalog/types';
 
@@ -33,7 +34,11 @@ export default async function AdminProductEditPage({
   const db = await getDb();
   const detail = await getAdminProduct(db, id);
   if (!detail) notFound();
-  const { product: p, tiers, lots, inventoryByLot, categories, offers, media } = detail;
+  const { product: p, tiers, lots, inventoryByLot, categories, offers, media, variants } = detail;
+  const catalogHero = resolveCatalogHero(media, variants.find((v) => v.isActive)?.id ?? null);
+  const catalogState = catalogCompleteness({ composition: p.composition, widthCm: p.widthCm, hero: catalogHero });
+  const variantNameOf = (variantId: string | null) =>
+    variantId ? (variants.find((v) => v.id === variantId)?.nameFa ?? 'رنگ') : 'عمومی محصول';
   const units = (p.sellingUnits as SellingUnit[]) ?? [];
   const tierSlots: Array<(typeof tiers)[number] | null> = [...tiers];
   while (tierSlots.length < 10) tierSlots.push(null);
@@ -337,17 +342,48 @@ export default async function AdminProductEditPage({
           <ul className="mt-4 divide-y divide-hairline text-sm">
             {media.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <span className="flex min-w-0 items-center gap-3">
+                <span className="flex min-w-0 flex-wrap items-center gap-2">
                   <Badge tone={m.kind === 'video' ? 'success' : 'neutral'}>
                     {m.kind === 'video' ? 'ویدیو' : m.kind === 'macro' ? 'پیش‌نمایش بافت' : 'تصویر'}
                   </Badge>
+                  <Badge tone="neutral">{variantNameOf(m.variantId)}</Badge>
+                  {m.isCatalogHero && <Badge tone="success">تصویر اصلی کاتالوگ</Badge>}
                   <span dir="ltr" className="max-w-md truncate font-mono text-xs text-stone">{m.url}</span>
                   {m.altFa && <span className="text-stone">{m.altFa}</span>}
                 </span>
-                <form action={deleteMediaAction}>
-                  <input type="hidden" name="mediaId" value={m.id} />
-                  <Button type="submit" size="sm" variant="ghost" className="text-error">حذف</Button>
-                </form>
+                <span className="flex flex-wrap items-center gap-2">
+                  <form action={setMediaHeroAction} className="inline">
+                    <input type="hidden" name="mediaId" value={m.id} />
+                    <input type="hidden" name="on" value={m.isCatalogHero ? 'false' : 'true'} />
+                    <Button type="submit" size="sm" variant={m.isCatalogHero ? 'outline' : 'ghost'} disabled={m.kind !== 'image'}>
+                      {m.isCatalogHero ? 'لغو تصویر اصلی' : 'تصویر اصلی کاتالوگ'}
+                    </Button>
+                  </form>
+                  <form action={moveMediaAction} className="inline">
+                    <input type="hidden" name="mediaId" value={m.id} />
+                    <input type="hidden" name="direction" value="up" />
+                    <Button type="submit" size="sm" variant="ghost" aria-label="انتقال به بالا">↑</Button>
+                  </form>
+                  <form action={moveMediaAction} className="inline">
+                    <input type="hidden" name="mediaId" value={m.id} />
+                    <input type="hidden" name="direction" value="down" />
+                    <Button type="submit" size="sm" variant="ghost" aria-label="انتقال به پایین">↓</Button>
+                  </form>
+                  <form action={setMediaVariantAction} className="flex items-center gap-1.5">
+                    <input type="hidden" name="mediaId" value={m.id} />
+                    <select name="variantId" defaultValue={m.variantId ?? ''} aria-label="رنگ رسانه" className="h-9 rounded-lg border border-hairline bg-white px-2 text-xs text-charcoal">
+                      <option value="">عمومی محصول</option>
+                      {variants.map((v) => (
+                        <option key={v.id} value={v.id}>{v.nameFa}</option>
+                      ))}
+                    </select>
+                    <Button type="submit" size="sm" variant="outline">انتقال</Button>
+                  </form>
+                  <form action={deleteMediaAction} className="inline">
+                    <input type="hidden" name="mediaId" value={m.id} />
+                    <Button type="submit" size="sm" variant="ghost" className="text-error">حذف</Button>
+                  </form>
+                </span>
               </li>
             ))}
           </ul>
@@ -370,10 +406,85 @@ export default async function AdminProductEditPage({
             <label htmlFor="media-alt" className={labelClass}>متن جایگزین (اختیاری)</label>
             <input id="media-alt" name="altFa" className={inputClass} />
           </div>
+          <div>
+            <label htmlFor="media-variant" className={labelClass}>رنگ (اختیاری)</label>
+            <select id="media-variant" name="variantId" className={inputClass} defaultValue="">
+              <option value="">عمومی محصول</option>
+              {variants.map((v) => (
+                <option key={v.id} value={v.id}>{v.nameFa}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-end pb-2">
+            <label className="flex items-center gap-2 text-sm font-bold text-charcoal">
+              <input type="checkbox" name="isCatalogHero" className="h-5 w-5 accent-[#143632]" />
+              تصویر اصلی کاتالوگ باشد
+            </label>
+          </div>
           <div className="sm:col-span-3">
             <Button type="submit">افزودن رسانه</Button>
           </div>
         </form>
+      </section>
+
+      <section aria-label="کاتالوگ محصول" className="rounded-xl border border-hairline bg-white p-6">
+        <Heading as="h3">کاتالوگ محصول</Heading>
+        <Text tone="muted" className="mt-2 text-sm leading-7">
+          کاتالوگ اختصاصی این کالا در پایین صفحه محصول نمایش داده می‌شود و PDF آن برای همان رنگ تولید می‌شود. کاتالوگ
+          عمداً قیمت و موجودی ندارد؛ قیمت‌ها از بخش «پلکان‌های قیمت» همین صفحه مدیریت می‌شوند و در صفحه محصول به‌صورت
+          زنده (بر اساس سطح حساب مشتری) نمایش داده می‌شوند.
+        </Text>
+        <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
+          {[
+            { ok: catalogHero != null, label: 'تصویر اصلی کاتالوگ' },
+            { ok: Boolean(p.composition?.trim()), label: 'ترکیب الیاف' },
+            { ok: p.widthCm != null, label: 'عرض پارچه' },
+          ].map((item) => (
+            <li key={item.label} className="flex items-center gap-2">
+              <Badge tone={item.ok ? 'success' : 'demo'}>{item.ok ? 'کامل' : 'ناقص'}</Badge>
+              <span className="font-bold text-charcoal">{item.label}</span>
+            </li>
+          ))}
+        </ul>
+        {!catalogState.complete && (
+          <p className="mt-4 rounded-lg bg-warning/10 px-4 py-3 text-sm font-bold leading-6 text-warning">
+            کاتالوگ ناقص است و در صفحه محصول نمایش داده نمی‌شود. موارد ناقص: {catalogState.missingFa.join('، ')}
+          </p>
+        )}
+        <form action={updateCatalogSettingsAction} className="mt-5 flex flex-wrap items-end gap-4 border-t border-hairline pt-5">
+          <input type="hidden" name="productId" value={p.id} />
+          <label className="flex items-center gap-2 pb-2 text-sm font-bold text-charcoal">
+            <input type="checkbox" name="enabled" defaultChecked={p.catalogEnabled} className="h-5 w-5 accent-[#143632]" />
+            کاتالوگ فعال باشد
+          </label>
+          <div>
+            <label htmlFor="catalog-template" className={labelClass}>قالب کاتالوگ</label>
+            <select id="catalog-template" name="template" className={inputClass} defaultValue={p.catalogTemplate}>
+              <option value="classic">کلاسیک لوما</option>
+            </select>
+          </div>
+          <Button type="submit" variant="outline">ذخیره تنظیمات کاتالوگ</Button>
+        </form>
+        <p className="mt-4 text-xs text-stone">
+          آخرین بروزرسانی کاتالوگ: {formatDateTimeFa(p.catalogUpdatedAt ?? p.updatedAt)}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button href={`/products/${p.slug}#product-catalog`} variant="outline" size="sm">مشاهده پیش‌نمایش در صفحه محصول</Button>
+          <Button href={`/api/catalog/pdf/${p.slug}`} variant="outline" size="sm">دانلود PDF کاتالوگ</Button>
+          <Button href={`/api/catalog/pdf/${p.slug}?refresh=1`} variant="ghost" size="sm">بازسازی PDF</Button>
+        </div>
+        {variants.filter((v) => v.isActive).length > 1 && (
+          <p className="mt-3 text-xs leading-6 text-stone">
+            PDF هر رنگ:{' '}
+            {variants
+              .filter((v) => v.isActive)
+              .map((v) => (
+                <span key={v.id} className="ms-1">
+                  <Link href={`/api/catalog/pdf/${p.slug}?variant=${v.id}`} className="font-bold text-cypress underline underline-offset-4">{v.nameFa}</Link>
+                </span>
+              ))}
+          </p>
+        )}
       </section>
     </div>
   );

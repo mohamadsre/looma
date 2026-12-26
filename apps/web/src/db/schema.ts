@@ -167,6 +167,10 @@ export const products = pgTable(
     status: text('status').notNull().default('active'), // active|draft|archived
     isFeatured: boolean('is_featured').notNull().default(false),
     isDemo: boolean('is_demo').notNull().default(false),
+    // Per-product digital catalog (Phase I): enabled/template + last catalog-affecting change.
+    catalogEnabled: boolean('catalog_enabled').notNull().default(true),
+    catalogTemplate: text('catalog_template').notNull().default('classic'),
+    catalogUpdatedAt: timestamp('catalog_updated_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -197,6 +201,8 @@ export const productMedia = pgTable(
     id: id(),
     productId: uuid('product_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull().default('image'), // image|macro|video
+    variantId: uuid('variant_id').references(() => productVariants.id, { onDelete: 'set null' }), // NULL = shared product media
+    isCatalogHero: boolean('is_catalog_hero').notNull().default(false), // catalog cover image for its variant scope
     url: text('url').notNull(),
     altFa: text('alt_fa'),
     sortOrder: integer('sort_order').notNull().default(0),

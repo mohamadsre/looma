@@ -250,6 +250,8 @@ export async function seed(db: Db) {
   await db.insert(productVariants).values([
     { id: uid(501), productId: uid(401), skuSuffix: '-CRM', nameFa: 'کرم استخوانی', colorCode: '#E8DFC8', sortOrder: 1 },
     { id: uid(502), productId: uid(401), skuSuffix: '-ZTN', nameFa: 'زیتونی', colorCode: '#6B6F4E', sortOrder: 2 },
+    { id: uid(503), productId: uid(409), skuSuffix: '-BLK', nameFa: 'مشکی', colorCode: '#232323', sortOrder: 1 },
+    { id: uid(504), productId: uid(409), skuSuffix: '-CRM', nameFa: 'کرم استخوانی', colorCode: '#E8DFC8', sortOrder: 2 },
   ]);
 
   const weaveImg = '/brand/pattern/LOOMA_Pattern_Weave_Full_v1.0.svg';
@@ -261,6 +263,11 @@ export async function seed(db: Db) {
       { productId: p.id as string, kind: 'image', url: [weaveImg, goldImg, tileImg][i % 3], altFa: 'الگوی گرافیکی برند — عکس واقعی محصول نیست (نمایشی)', sortOrder: 1 },
       { productId: p.id as string, kind: 'macro', url: tileImg, altFa: 'پیش‌نمایش گرافیکی بافت — ماکرو واقعی نیست (نمایشی)', sortOrder: 2 },
     );
+  });
+  // Variant-scoped demo media: olive colorway of 401 has its own image.
+  mediaRows.push({
+    productId: uid(401), variantId: uid(502), kind: 'image', url: goldImg,
+    altFa: 'رنگ زیتونی — الگوی گرافیکی برند (نمایشی)', sortOrder: 3,
   });
   await db.insert(productMedia).values(mediaRows);
 

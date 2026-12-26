@@ -17,6 +17,10 @@ type PurchasePanelProps = {
   /** Server-resolved per-customer prices for this product (own account only). */
   customerPrices?: Partial<Record<SellingUnit, number>>;
   variants: VariantOption[];
+  /** Selected variant (controlled by the PDP interactive wrapper so the
+      gallery and catalog preview react to the same selection). */
+  variantId: string;
+  onVariantChange: (id: string) => void;
   /** WhatsApp order deep-link digits (env-configured; null hides the button). */
   whatsappDigits?: string | null;
   productNameFa?: string;
@@ -34,6 +38,8 @@ export function PurchasePanel({
   moq,
   customerPrices,
   variants,
+  variantId,
+  onVariantChange,
   whatsappDigits,
   productNameFa,
   productSku,
@@ -43,7 +49,7 @@ export function PurchasePanel({
   const defaultUnit = units.includes('meter') ? 'meter' : units[0];
   const [unit, setUnit] = useState<SellingUnit>(defaultUnit);
   const [qty, setQty] = useState<number>((defaultUnit === 'sample' ? 1 : moq) || 1);
-  const [variantId, setVariantId] = useState<string>(variants[0]?.id ?? '');
+
 
   const tiers = useMemo(() => tiersByUnit[unit] ?? [], [tiersByUnit, unit]);
   const tier = useMemo(() => pickTier(tiers, qty), [tiers, qty]);
@@ -70,7 +76,7 @@ export function PurchasePanel({
               <button
                 key={v.id}
                 type="button"
-                onClick={() => setVariantId(v.id)}
+                onClick={() => onVariantChange(v.id)}
                 aria-pressed={variantId === v.id}
                 className={
                   'inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-bold transition-colors ' +

@@ -8,6 +8,10 @@ import { getSessionUser } from '@/lib/auth';
 import {
   addCustomerNote,
   addProductMedia,
+  moveProductMedia,
+  setMediaCatalogHero,
+  setMediaVariant,
+  updateCatalogSettings,
   createAdminLot,
   createOffer,
   createSupplier,
@@ -542,6 +546,8 @@ const mediaAddSchema = z.object({
   kind: z.enum(['image', 'macro', 'video']),
   url: z.string().trim().url().max(2000),
   altFa: z.string().trim().max(300).optional(),
+  variantId: z.string().uuid().optional(),
+  isCatalogHero: z.boolean().optional(),
 });
 
 export async function addMediaAction(formData: FormData) {
@@ -550,6 +556,8 @@ export async function addMediaAction(formData: FormData) {
     kind: formData.get('kind'),
     url: formData.get('url'),
     altFa: formData.get('altFa') || undefined,
+    variantId: formData.get('variantId') || undefined,
+    isCatalogHero: formData.get('isCatalogHero') === 'on',
   });
   if (!parsed.success) return;
   const { db, user } = await requireAdmin();
@@ -557,6 +565,77 @@ export async function addMediaAction(formData: FormData) {
     kind: parsed.data.kind,
     url: parsed.data.url,
     altFa: parsed.data.altFa ?? null,
+    variantId: parsed.data.variantId ?? null,
+    isCatalogHero: parsed.data.isCatalogHero ?? false,
+  });
+  revalidatePath(`/admin/products/${parsed.data.productId}`);
+}
+
+const mediaHeroSchema = z.object({
+  mediaId: z.string().uuid(),
+  on: z.enum(['true', 'false']),
+});
+
+export async function setMediaHeroAction(formData: FormData) {
+  const parsed = mediaHeroSchema.safeParse({
+    mediaId: formData.get('mediaId'),
+    on: formData.get('on'),
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const row = await setMediaCatalogHero(db, user.id, parsed.data.mediaId, parsed.data.on === 'true');
+  if (row) revalidatePath(`/admin/products/${row.productId}`);
+}
+
+const mediaVariantSchema = z.object({
+  mediaId: z.string().uuid(),
+  variantId: z.string().uuid().optional(),
+});
+
+export async function setMediaVariantAction(formData: FormData) {
+  const parsed = mediaVariantSchema.safeParse({
+    mediaId: formData.get('mediaId'),
+    variantId: formData.get('variantId') || undefined,
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const row = await setMediaVariant(db, user.id, parsed.data.mediaId, parsed.data.variantId ?? null);
+  if (row) revalidatePath(`/admin/products/${row.productId}`);
+}
+
+const mediaMoveSchema = z.object({
+  mediaId: z.string().uuid(),
+  direction: z.enum(['up', 'down']),
+});
+
+export async function moveMediaAction(formData: FormData) {
+  const parsed = mediaMoveSchema.safeParse({
+    mediaId: formData.get('mediaId'),
+    direction: formData.get('direction'),
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  const row = await moveProductMedia(db, user.id, parsed.data.mediaId, parsed.data.direction);
+  if (row) revalidatePath(`/admin/products/${row.productId}`);
+}
+
+const catalogSettingsSchema = z.object({
+  productId: z.string().uuid(),
+  enabled: z.boolean(),
+  template: z.enum(['classic']),
+});
+
+export async function updateCatalogSettingsAction(formData: FormData) {
+  const parsed = catalogSettingsSchema.safeParse({
+    productId: formData.get('productId'),
+    enabled: formData.get('enabled') === 'on',
+    template: formData.get('template') || 'classic',
+  });
+  if (!parsed.success) return;
+  const { db, user } = await requireAdmin();
+  await updateCatalogSettings(db, user.id, parsed.data.productId, {
+    enabled: parsed.data.enabled,
+    template: parsed.data.template,
   });
   revalidatePath(`/admin/products/${parsed.data.productId}`);
 }
