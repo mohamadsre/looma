@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useFormStatus } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Heading } from '@/components/ui/typography';
@@ -25,6 +26,17 @@ const inputClass =
   'h-11 w-full rounded-lg border border-hairline bg-white px-3 text-charcoal placeholder:text-stone/70 focus:border-gold focus:outline-none';
 const labelClass = 'mb-1.5 block text-sm font-bold text-charcoal';
 
+/** Submit button disabled while the server action is in flight (UX layer;
+ * the authoritative duplicate protection is the server idempotency key). */
+function SubmitOrderButton({ disabled }: { disabled: boolean }) {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" size="lg" className="mt-6 w-full" disabled={disabled || pending}>
+      {pending ? 'در حال ثبت سفارش…' : 'ثبت سفارش'}
+    </Button>
+  );
+}
+
 /** Checkout form — display totals only; the server always recomputes. */
 export function CheckoutForm({ addresses, shippingMethods, subtotalToman, hasUnpriced, action }: CheckoutFormProps) {
   const [addressChoice, setAddressChoice] = useState<string>(
@@ -36,9 +48,18 @@ export function CheckoutForm({ addresses, shippingMethods, subtotalToman, hasUnp
     [shippingId, shippingMethods],
   );
   const total = subtotalToman + (shipping?.priceToman ?? 0);
+  // One idempotency key per checkout form session: double-clicks, retries
+  // and reconnects reuse it so the server recovers the same order instead
+  // of creating a duplicate. A fresh page load mints a new key.
+  const [idempotencyKey] = useState(() =>
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `k-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
 
   return (
     <form action={action} className="space-y-8">
+      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       <section aria-label="نشانی تحویل" className="rounded-xl border border-hairline bg-white p-6">
         <Heading as="h3">نشانی تحویل</Heading>
         <div className="mt-4 space-y-3">
@@ -155,9 +176,7 @@ export function CheckoutForm({ addresses, shippingMethods, subtotalToman, hasUnp
             یک یا چند قلم هنوز قیمت قطعی ندارند؛ ثبت سفارش برای آن‌ها پس از تأیید فروش انجام می‌شود.
           </p>
         )}
-        <Button type="submit" size="lg" className="mt-6 w-full" disabled={hasUnpriced}>
-          ثبت سفارش
-        </Button>
+        <SubmitOrderButton disabled={hasUnpriced} />
       </section>
     </form>
   );

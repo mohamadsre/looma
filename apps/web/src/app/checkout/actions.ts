@@ -21,6 +21,7 @@ const placeSchema = z.object({
   phone: z.string().trim().max(20).optional(),
   shippingMethodId: z.string().min(1),
   discountCode: z.string().trim().max(40).optional(),
+  idempotencyKey: z.string().trim().max(80).optional(),
   customerNote: z.string().trim().max(500).optional(),
 });
 
@@ -39,6 +40,7 @@ export async function placeOrderAction(formData: FormData) {
     phone: formData.get('phone') || undefined,
     shippingMethodId: formData.get('shippingMethodId'),
     discountCode: formData.get('discountCode') || undefined,
+    idempotencyKey: formData.get('idempotencyKey') || undefined,
     customerNote: formData.get('customerNote') || undefined,
   });
   if (!parsed.success) redirect('/checkout?error=invalid');
@@ -97,6 +99,7 @@ export async function placeOrderAction(formData: FormData) {
       shippingToman: shipping.priceToman,
       discountCode: parsed.data.discountCode?.toUpperCase(),
       customerNote: parsed.data.customerNote,
+      idempotencyKey: parsed.data.idempotencyKey || undefined,
     });
   } catch (err) {
     if (err instanceof OrderError) redirect(`/checkout?error=${err.code}`);
