@@ -87,6 +87,48 @@ export async function getCategoryBySlug(db: Db, slug: string) {
   return row ?? null;
 }
 
+/** All categories regardless of active flag (admin + visibility checks). */
+export async function getAllCategories(db: Db) {
+  return db
+    .select()
+    .from(categories)
+    .orderBy(asc(categories.sortOrder), asc(categories.nameFa));
+}
+
+type CategoryLike = { id: string; parentId: string | null; isActive?: boolean | null };
+
+/**
+ * Storefront visibility: a category is visible only when it AND every
+ * ancestor are active. Deactivating a parent therefore hides its whole
+ * subtree from shop pages/menus without touching product/order data.
+ */
+export function categoryChainIsActive(
+  all: CategoryLike[],
+  category: CategoryLike,
+): boolean {
+  const byId = new Map(all.map((c) => [c.id, c]));
+  let current: CategoryLike | undefined = category;
+  const seen = new Set<string>();
+  while (current) {
+    if (seen.has(current.id)) return false; // corrupted cycle — fail closed
+    seen.add(current.id);
+    if (current.isActive === false) return false;
+    // Missing parent row ends the chain (treated as root); parent links are
+    // validated on every admin write, so this is only a defensive fallback.
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return true;
+}
+
+/**
+ * Main-menu category links: active ROOT categories flagged showInMenu,
+ * in display order (same sortOrder source as shop pages).
+ */
+export async function getMenuCategories(db: Db) {
+  const active = await getCategories(db);
+  return active.filter((c) => c.parentId === null && c.showInMenu);
+}
+
 async function enrich(db: Db, rows: (typeof products.$inferSelect)[]): Promise<CatalogProduct[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);

@@ -73,7 +73,7 @@ export default async function HomePage() {
     listExclusiveProducts(db, 4),
   ]);
   const byParent = groupCategories(allCategories);
-  const rootCategories = byParent.get(null) ?? [];
+  const rootCategories = (byParent.get(null) ?? []).filter((c) => c.showInMenu);
   const categoriesWithChildren = rootCategories.slice(0, 4);
 
   return (

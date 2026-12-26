@@ -15,6 +15,8 @@ export const SITE = {
 export type NavLink = {
   label: string;
   href: string;
+  /** Marker expanded by the Header into DB-driven category links. */
+  menuSlot?: 'categories';
 };
 
 /**
@@ -24,7 +26,8 @@ export type NavLink = {
 export const NAV_LINKS: NavLink[] = [
   { label: 'خانه', href: '/' },
   { label: 'فروشگاه', href: '/shop' },
-  { label: 'شال و روسری', href: '/shop/scarf-shawl' },
+  // DB-driven: active root categories flagged showInMenu (admin-managed).
+  { label: '', href: '', menuSlot: 'categories' },
   { label: 'تولید اختصاصی LOOMA', href: '/looma-exclusive' },
   { label: 'خرید عمده', href: '/wholesale' },
   { label: 'درباره لوما', href: '/about' },

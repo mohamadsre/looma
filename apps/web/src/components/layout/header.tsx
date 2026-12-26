@@ -31,6 +31,8 @@ function SearchForm({ className }: { className?: string }) {
   );
 }
 
+export type HeaderCategoryLink = { label: string; href: string };
+
 type HeaderProps = {
   /**
    * Approved logo lockup, rendered by a Server Component in the root layout
@@ -39,11 +41,16 @@ type HeaderProps = {
   logo?: ReactNode;
   cartCount?: number;
   isLoggedIn?: boolean;
+  /** Active, menu-visible root categories from DB (admin-managed order). */
+  categoryLinks?: HeaderCategoryLink[];
 };
 
 /** Global header — structure follows the approved LOOMA_Web_Header artboard. */
-export function Header({ logo, cartCount = 0, isLoggedIn = false }: HeaderProps) {
+export function Header({ logo, cartCount = 0, isLoggedIn = false, categoryLinks = [] }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const navLinks = NAV_LINKS.flatMap((link) =>
+    link.menuSlot === 'categories' ? categoryLinks : [link],
+  );
 
   return (
     <header className="sticky top-0 z-40">
@@ -78,7 +85,7 @@ export function Header({ logo, cartCount = 0, isLoggedIn = false }: HeaderProps)
           </Link>
 
           <nav aria-label="ناوبری اصلی" className="hidden items-center gap-7 lg:flex">
-            {NAV_LINKS.map((link) => (
+            {navLinks.map((link) => (
               <Link
                 key={link.label}
                 href={link.href}
@@ -131,7 +138,7 @@ export function Header({ logo, cartCount = 0, isLoggedIn = false }: HeaderProps)
           >
             <Container className="flex flex-col gap-1 py-4">
               <SearchForm className="mb-3 md:hidden" />
-              {NAV_LINKS.map((link) => (
+              {navLinks.map((link) => (
                 <Link
                   key={link.label}
                   href={link.href}

@@ -5,6 +5,8 @@ import { getDb } from '@/db/client';
 import { ShopSection } from '@/components/catalog/shop-section';
 import { Badge } from '@/components/ui/badge';
 import {
+  categoryChainIsActive,
+  getAllCategories,
   getCategories,
   getCategoryBySlug,
   getFacetValues,
@@ -27,6 +29,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const db = await getDb();
   const category = await getCategoryBySlug(db, slug);
   if (!category) return { title: 'دسته‌بندی' };
+  const visible = categoryChainIsActive(await getAllCategories(db), category);
+  if (!visible) return { title: 'دسته‌بندی' };
   const title = category.seoTitleFa ?? `${category.nameFa} | لوما`;
   const description = category.seoDescFa ?? category.descriptionFa ?? undefined;
   return {
@@ -50,6 +54,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const db = await getDb();
   const category = await getCategoryBySlug(db, slug);
   if (!category) notFound();
+  // Inactive category (or inactive ancestor) is not public: 404, while its
+  // products/orders remain untouched in the database.
+  if (!categoryChainIsActive(await getAllCategories(db), category)) notFound();
 
   const { filters, params: queryParams } = parseShopParams(raw);
   const [result, facets, allCategories] = await Promise.all([

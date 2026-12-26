@@ -11,6 +11,8 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { CompareTray } from '@/components/catalog/compare-tray';
 import { Footer } from '@/components/layout/footer';
 import { Header } from '@/components/layout/header';
+import { getDb } from '@/db/client';
+import { getMenuCategories } from '@/modules/catalog/service';
 import { SITE } from '@/lib/site';
 
 export const metadata: Metadata = {
@@ -80,11 +82,18 @@ async function getIsLoggedIn(): Promise<boolean> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [cartCount, isLoggedIn] = await Promise.all([getCartCount(), getIsLoggedIn()]);
+  let categoryLinks: { label: string; href: string }[] = [];
+  try {
+    const menuCategories = await getMenuCategories(await getDb());
+    categoryLinks = menuCategories.map((c) => ({ label: c.nameFa, href: `/shop/${c.slug}` }));
+  } catch {
+    categoryLinks = []; // menu must never break the layout
+  }
   return (
     <html lang="fa" dir="rtl">
       <body className="flex min-h-screen flex-col bg-ivory font-fa text-charcoal">
         <JsonLd data={ORGANIZATION_JSON_LD} />
-        <Header logo={<Logo className="h-11" />} cartCount={cartCount} isLoggedIn={isLoggedIn} />
+        <Header logo={<Logo className="h-11" />} cartCount={cartCount} isLoggedIn={isLoggedIn} categoryLinks={categoryLinks} />
         <main className="flex-1">{children}</main>
         <Footer />
         <CompareTray />
