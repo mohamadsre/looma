@@ -33,6 +33,11 @@ import {
   updateAdminProduct,
   updateOffer,
   updateSupplier,
+  CategoryError,
+  createCategory,
+  updateCategory,
+  setCategoryActive,
+  deleteCategory,
   type TierRowInput,
 } from '@/modules/admin/service';
 import type { CustomerType, WholesaleStatus } from '@/modules/customers/types';
@@ -699,4 +704,123 @@ export async function setArticleStatusAction(formData: FormData) {
   await setArticleStatus(db, user.id, parsed.data.articleId, parsed.data.status);
   revalidatePath('/admin/articles');
   revalidatePath('/blog');
+}
+
+/* ---------------------------------------------------- category management */
+
+const categoryFormSchema = z.object({
+  nameFa: z.string().trim().min(1, 'نام فارسی الزامی است.').max(120),
+  nameEn: z.string().trim().max(120).optional(),
+  slug: z
+    .string()
+    .trim()
+    .max(80)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'نامک فقط حروف لاتین کوچک، عدد و خط تیره می‌تواند باشد.'),
+  descriptionFa: z.string().trim().max(1000).optional(),
+  parentId: z.string().uuid().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
+  isActive: z.boolean().default(true),
+  showInMenu: z.boolean().default(true),
+  imageUrl: z.string().trim().max(2000).optional(),
+  imageAltFa: z.string().trim().max(300).optional(),
+  seoTitleFa: z.string().trim().max(300).optional(),
+  seoDescFa: z.string().trim().max(500).optional(),
+});
+
+function parseCategoryForm(formData: FormData) {
+  const imageUrl = String(formData.get('imageUrl') ?? '').trim();
+  return categoryFormSchema.safeParse({
+    nameFa: formData.get('nameFa'),
+    nameEn: formData.get('nameEn') || undefined,
+    slug: formData.get('slug'),
+    descriptionFa: formData.get('descriptionFa') || undefined,
+    parentId: formData.get('parentId') || undefined,
+    sortOrder: formData.get('sortOrder') ?? 0,
+    isActive: formData.get('isActive') === 'on',
+    showInMenu: formData.get('showInMenu') === 'on',
+    imageUrl: imageUrl || undefined,
+    imageAltFa: formData.get('imageAltFa') || undefined,
+    seoTitleFa: formData.get('seoTitleFa') || undefined,
+    seoDescFa: formData.get('seoDescFa') || undefined,
+  });
+}
+
+type CategoryFormData = z.infer<typeof categoryFormSchema>;
+
+/** exactOptionalPropertyTypes-safe mapping: undefined optionals become null. */
+function toCategoryInput(d: CategoryFormData) {
+  return {
+    nameFa: d.nameFa,
+    nameEn: d.nameEn ?? null,
+    slug: d.slug,
+    descriptionFa: d.descriptionFa ?? null,
+    parentId: d.parentId ?? null,
+    sortOrder: d.sortOrder,
+    isActive: d.isActive,
+    showInMenu: d.showInMenu,
+    imageUrl: d.imageUrl ?? null,
+    imageAltFa: d.imageAltFa ?? null,
+    seoTitleFa: d.seoTitleFa ?? null,
+    seoDescFa: d.seoDescFa ?? null,
+  };
+}
+
+function categoryRedirect(errorCode?: string): never {
+  revalidatePath('/admin/categories');
+  redirect(errorCode ? `/admin/categories?error=${errorCode}` : '/admin/categories?saved=1');
+}
+
+export async function createCategoryAction(formData: FormData) {
+  const { db, user } = await requireAdmin();
+  const parsed = parseCategoryForm(formData);
+  if (!parsed.success) categoryRedirect('invalid');
+  try {
+    await createCategory(db, user.id, toCategoryInput(parsed.data));
+  } catch (err) {
+    if (err instanceof CategoryError) categoryRedirect(err.code);
+    throw err;
+  }
+  categoryRedirect();
+}
+
+export async function updateCategoryAction(formData: FormData) {
+  const { db, user } = await requireAdmin();
+  const categoryId = String(formData.get('categoryId') ?? '');
+  if (!categoryId) categoryRedirect('not_found');
+  const parsed = parseCategoryForm(formData);
+  if (!parsed.success) categoryRedirect('invalid');
+  try {
+    await updateCategory(db, user.id, categoryId, toCategoryInput(parsed.data));
+  } catch (err) {
+    if (err instanceof CategoryError) categoryRedirect(err.code);
+    throw err;
+  }
+  categoryRedirect();
+}
+
+export async function setCategoryActiveAction(formData: FormData) {
+  const { db, user } = await requireAdmin();
+  const categoryId = String(formData.get('categoryId') ?? '');
+  const isActive = String(formData.get('isActive') ?? '') === '1';
+  if (!categoryId) categoryRedirect('not_found');
+  try {
+    await setCategoryActive(db, user.id, categoryId, isActive);
+  } catch (err) {
+    if (err instanceof CategoryError) categoryRedirect(err.code);
+    throw err;
+  }
+  categoryRedirect();
+}
+
+export async function deleteCategoryAction(formData: FormData) {
+  const { db, user } = await requireAdmin();
+  const categoryId = String(formData.get('id') ?? '');
+  if (!categoryId) categoryRedirect('not_found');
+  try {
+    await deleteCategory(db, user.id, categoryId);
+  } catch (err) {
+    if (err instanceof CategoryError) categoryRedirect(err.code);
+    throw err;
+  }
+  categoryRedirect();
 }

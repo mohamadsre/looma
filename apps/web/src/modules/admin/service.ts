@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, not, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, not, or, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import {
   articles,
@@ -994,4 +994,262 @@ export async function setArticleStatus(db: Db, actorUserId: string, articleId: s
     meta: { status },
   });
   return row ?? null;
+}
+
+/* ------------------------------------------------- category administration */
+
+export class CategoryError extends Error {
+  constructor(
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** URL-safe latin slug: lowercase words joined by single hyphens. */
+export const CATEGORY_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export type CategoryInput = {
+  nameFa: string;
+  nameEn?: string | null;
+  slug: string;
+  descriptionFa?: string | null;
+  parentId?: string | null;
+  sortOrder?: number;
+  isActive?: boolean;
+  showInMenu?: boolean;
+  imageUrl?: string | null;
+  imageAltFa?: string | null;
+  seoTitleFa?: string | null;
+  seoDescFa?: string | null;
+};
+
+/**
+ * Pure cycle check: would giving `categoryId` the parent `newParentId`
+ * create a loop? True when newParentId is the category itself or one of
+ * its descendants (walking up from newParentId reaches categoryId), or
+ * when the existing chain is already corrupt (fail closed).
+ */
+export function wouldCreateCycle(
+  all: { id: string; parentId: string | null }[],
+  categoryId: string,
+  newParentId: string | null,
+): boolean {
+  if (!newParentId) return false;
+  if (newParentId === categoryId) return true;
+  const byId = new Map(all.map((c) => [c.id, c]));
+  let current = byId.get(newParentId);
+  const seen = new Set<string>();
+  while (current) {
+    if (current.id === categoryId) return true;
+    if (seen.has(current.id)) return true;
+    seen.add(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return false;
+}
+
+export type AdminCategoryRow = typeof categories.$inferSelect & {
+  directProductCount: number;
+  directChildCount: number;
+};
+
+/** All categories (any status) with direct product/child counts, display order. */
+export async function listAdminCategories(db: Db): Promise<AdminCategoryRow[]> {
+  const [cats, counts] = await Promise.all([
+    db.select().from(categories).orderBy(asc(categories.sortOrder), asc(categories.nameFa)),
+    db
+      .select({ categoryId: products.categoryId, n: count() })
+      .from(products)
+      .groupBy(products.categoryId),
+  ]);
+  const countByCat = new Map(
+    counts.filter((r) => r.categoryId).map((r) => [r.categoryId as string, Number(r.n)]),
+  );
+  const childCount = new Map<string, number>();
+  for (const c of cats) {
+    if (c.parentId) childCount.set(c.parentId, (childCount.get(c.parentId) ?? 0) + 1);
+  }
+  return cats.map((c) => ({
+    ...c,
+    directProductCount: countByCat.get(c.id) ?? 0,
+    directChildCount: childCount.get(c.id) ?? 0,
+  }));
+}
+
+async function assertSlugAvailable(db: Db, slug: string, excludeId?: string) {
+  if (!CATEGORY_SLUG_RE.test(slug)) {
+    throw new CategoryError('invalid_slug', 'نامک فقط می‌تواند شامل حروف لاتین کوچک، عدد و خط تیره باشد.');
+  }
+  const [row] = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(eq(categories.slug, slug))
+    .limit(1);
+  if (row && row.id !== excludeId) {
+    throw new CategoryError('slug_taken', 'این نامک قبلاً استفاده شده است؛ نامک دیگری انتخاب کنید.');
+  }
+}
+
+async function assertValidParent(
+  db: Db,
+  categoryId: string | null,
+  parentId: string | null,
+) {
+  if (!parentId) return;
+  const all = await db
+    .select({ id: categories.id, parentId: categories.parentId })
+    .from(categories);
+  if (!all.some((c) => c.id === parentId)) {
+    throw new CategoryError('invalid_parent', 'دستهٔ والد انتخاب‌شده یافت نشد.');
+  }
+  if (categoryId && wouldCreateCycle(all, categoryId, parentId)) {
+    throw new CategoryError(
+      'cycle_detected',
+      'این انتخاب باعث چرخه در ساختار دسته‌ها می‌شود؛ والد دیگری انتخاب کنید.',
+    );
+  }
+}
+
+async function auditCategory(
+  db: Db,
+  actorUserId: string,
+  action: string,
+  categoryId: string,
+  meta: Record<string, unknown>,
+) {
+  await db.insert(auditLogs).values({
+    actorUserId,
+    action,
+    entityType: 'category',
+    entityId: categoryId,
+    meta,
+  });
+}
+
+export async function createCategory(db: Db, actorUserId: string, input: CategoryInput) {
+  await assertSlugAvailable(db, input.slug);
+  await assertValidParent(db, null, input.parentId ?? null);
+  const [row] = await db
+    .insert(categories)
+    .values({
+      nameFa: input.nameFa,
+      nameEn: input.nameEn ?? null,
+      slug: input.slug,
+      descriptionFa: input.descriptionFa ?? null,
+      parentId: input.parentId ?? null,
+      sortOrder: input.sortOrder ?? 0,
+      isActive: input.isActive ?? true,
+      showInMenu: input.showInMenu ?? true,
+      imageUrl: input.imageUrl ?? null,
+      imageAltFa: input.imageAltFa ?? null,
+      seoTitleFa: input.seoTitleFa ?? null,
+      seoDescFa: input.seoDescFa ?? null,
+    })
+    .returning();
+  await auditCategory(db, actorUserId, 'admin_category_created', row.id, { slug: row.slug });
+  return row;
+}
+
+export async function updateCategory(
+  db: Db,
+  actorUserId: string,
+  categoryId: string,
+  input: CategoryInput,
+) {
+  const [current] = await db.select().from(categories).where(eq(categories.id, categoryId)).limit(1);
+  if (!current) throw new CategoryError('not_found', 'دسته یافت نشد.');
+  await assertSlugAvailable(db, input.slug, categoryId);
+  await assertValidParent(db, categoryId, input.parentId ?? null);
+
+  const [row] = await db
+    .update(categories)
+    .set({
+      nameFa: input.nameFa,
+      nameEn: input.nameEn ?? null,
+      slug: input.slug,
+      descriptionFa: input.descriptionFa ?? null,
+      parentId: input.parentId ?? null,
+      sortOrder: input.sortOrder ?? current.sortOrder,
+      isActive: input.isActive ?? current.isActive,
+      showInMenu: input.showInMenu ?? current.showInMenu,
+      imageUrl: input.imageUrl ?? null,
+      imageAltFa: input.imageAltFa ?? null,
+      seoTitleFa: input.seoTitleFa ?? null,
+      seoDescFa: input.seoDescFa ?? null,
+      updatedAt: new Date(),
+    })
+    .where(eq(categories.id, categoryId))
+    .returning();
+  await auditCategory(db, actorUserId, 'admin_category_updated', categoryId, {
+    slug: row.slug,
+    fromSlug: current.slug,
+    parentId: row.parentId,
+    isActive: row.isActive,
+  });
+  return row;
+}
+
+/** Activate/deactivate without touching products or orders. */
+export async function setCategoryActive(
+  db: Db,
+  actorUserId: string,
+  categoryId: string,
+  isActive: boolean,
+) {
+  const [current] = await db
+    .select({ id: categories.id, isActive: categories.isActive })
+    .from(categories)
+    .where(eq(categories.id, categoryId))
+    .limit(1);
+  if (!current) throw new CategoryError('not_found', 'دسته یافت نشد.');
+  const [row] = await db
+    .update(categories)
+    .set({ isActive, updatedAt: new Date() })
+    .where(eq(categories.id, categoryId))
+    .returning();
+  await auditCategory(
+    db,
+    actorUserId,
+    isActive ? 'admin_category_activated' : 'admin_category_deactivated',
+    categoryId,
+    { from: current.isActive, to: isActive },
+  );
+  return row;
+}
+
+/**
+ * Hard delete is allowed ONLY for an empty leaf category (no products, no
+ * children). Anything else must be deactivated or emptied first — product
+ * and order history is never destroyed by category management.
+ */
+export async function deleteCategory(db: Db, actorUserId: string, categoryId: string) {
+  const [current] = await db.select().from(categories).where(eq(categories.id, categoryId)).limit(1);
+  if (!current) throw new CategoryError('not_found', 'دسته یافت نشد.');
+  const [childRow] = await db
+    .select({ n: count() })
+    .from(categories)
+    .where(eq(categories.parentId, categoryId));
+  if (Number(childRow?.n ?? 0) > 0) {
+    throw new CategoryError(
+      'has_children',
+      'این دسته زیر‌دسته دارد؛ ابتدا زیر‌دسته‌ها را به دستهٔ دیگری منتقل کنید.',
+    );
+  }
+  const [productRow] = await db
+    .select({ n: count() })
+    .from(products)
+    .where(eq(products.categoryId, categoryId));
+  if (Number(productRow?.n ?? 0) > 0) {
+    throw new CategoryError(
+      'has_products',
+      'این دسته محصول دارد؛ ابتدا محصولات را به دستهٔ دیگری منتقل کنید یا دسته را غیرفعال کنید.',
+    );
+  }
+  await db.delete(categories).where(eq(categories.id, categoryId));
+  await auditCategory(db, actorUserId, 'admin_category_deleted', categoryId, {
+    slug: current.slug,
+  });
+  return current;
 }
