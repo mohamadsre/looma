@@ -363,6 +363,8 @@ export const orders = pgTable(
     hasSupplierItems: boolean('has_supplier_items').notNull().default(false),
     subtotalToman: integer('subtotal_toman').notNull().default(0),
     discountToman: integer('discount_toman').notNull().default(0),
+    /** Normalized code applied to this order (attribution/reporting). */
+    discountCode: text('discount_code'),
     shippingToman: integer('shipping_toman').notNull().default(0),
     totalToman: integer('total_toman').notNull().default(0),
     paymentStatus: text('payment_status').notNull().default('unpaid'), // unpaid|pending|paid|failed|refunded
@@ -443,13 +445,29 @@ export const quotationItems = pgTable('quotation_items', {
 
 export const discounts = pgTable('discounts', {
   id: id(),
+  /** Stored normalized UPPERCASE; uniqueness is effectively case-insensitive. */
   code: text('code').notNull().unique(),
+  /** percent | fixed (Phase 2-B-2; legacy rows are percent). */
+  kind: text('kind').notNull().default('percent'),
   percent: integer('percent').notNull(),
+  /** Fixed amount in Toman when kind='fixed' (capped at subtotal on use). */
+  amountToman: integer('amount_toman'),
   audience: text('audience'), // null = all | retail | wholesale
   activeFrom: timestamp('active_from', { withTimezone: true }),
   activeUntil: timestamp('active_until', { withTimezone: true }),
+  /** Minimum subtotal (Toman) required to redeem; server-enforced. */
+  minSubtotalToman: integer('min_subtotal_toman'),
+  /** Global redemption cap; null = unlimited. Enforced under row lock. */
+  maxUses: integer('max_uses'),
+  /** Lifetime successful redemptions (incremented inside the order tx). */
+  usedCount: integer('used_count').notNull().default(0),
+  /** Per-customer cap (counted from orders.discount_code); null = unlimited. */
+  maxUsesPerCustomer: integer('max_uses_per_customer'),
+  /** Internal admin note — never shown to customers. */
+  noteFa: text('note_fa'),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: createdAt(),
+  updatedAt: updatedAt(),
 });
 
 export const expenses = pgTable('expenses', {
