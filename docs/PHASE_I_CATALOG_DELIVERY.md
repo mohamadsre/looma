@@ -56,12 +56,36 @@ regression tests in `src/lib/pdf/catalog-pdf.test.ts`.
 
 ## Gates
 
-- Typecheck PASS · Lint 0 errors · **Unit 55/55** (9 files, +12 catalog, +6 faVisual)
+- Typecheck PASS · Lint 0 errors · **Unit 56/56** (9 files, +12 catalog, +6 faVisual, +1 SSOT cache-key)
 - Build PASS · **Browser E2E 30/30** (`/tmp/shot/e2e-i.mjs`): color switch
   syncs gallery+panel+catalog, per-variant PDF filenames, ETag 304,
   admin hero change invalidates cache, disable/re-enable gates, incomplete
   catalog hidden + 404, cart keeps variant, category PDF regression,
-  mobile rendering.
+  mobile rendering. **SSOT E2E 12/12** (`/tmp/shot/e2e-j.mjs`): admin spec edit
+  flows to preview + PDF ETag; stale ETag → 200; disable → 404 despite valid ETag.
+
+## Single Source of Truth & precise cache invalidation (owner requirement, addendum)
+
+All product information lives **once** in the primary tables and every channel renders from them at request time — no parallel catalog database or form:
+
+| Data | Single source | Consumed by |
+|---|---|---|
+| Specs (composition, width, GSM, weave, pattern, texture, application, origin, brand, care, `techSpecs`, `sellingUnits`) | `products` row | PDP, catalog preview, PDF |
+| Name / SKU / slug / supply source | `products` row | all channels (+ QR, filename derivation) |
+| Colors | `product_variants` rows | gallery, purchase panel, preview, PDF color line/filename |
+| Images (+ hero flag, variant assignment, order) | `product_media` rows | gallery, preview, PDF embeds |
+| Collection | `products.brandName`, else `categories.nameFa` | preview + PDF cover |
+| Price / stock / MOQ | pricing & inventory modules | PDP purchase panel only — never in catalog |
+
+Catalog-only columns on `products` (`catalog_enabled`, `catalog_template`, `catalog_updated_at`) are presentation settings, never copies of product data.
+
+Invalidation is **precise by construction**:
+
+- The PDF ETag is a **content hash** of every rendered input (`catalogCacheKey`: product fields, category name, resolved variant name/code/suffix, media signature, template + version, site/contact signature). It changes **iff** catalog content changes, regardless of which mutation path made the edit — no reliance on timestamp-bumping discipline.
+- Responses send `Cache-Control: public, max-age=0, must-revalidate`: cached copies revalidate before every reuse — unchanged → cheap 304, changed → 200 with fresh generation (incl. new timestamp stamp).
+- Visibility gating (disabled / incomplete / invalid variant) runs **before** the ETag comparison, so a matching ETag can never resurrect a hidden catalog — 404 always wins.
+- PDP and catalog preview are server-rendered per request (`force-dynamic`); nothing cached sits between the DB and the customer.
+- Verified end-to-end (`e2e-j`, 12/12 + curl smoke): editing the composition in Admin immediately updates the PDP preview; the old PDF ETag revalidates to 200 (never a stale 304), the new one to 304; disabling returns 404 even with a valid ETag. Screenshot: `phase-i-screenshots/ssot-after-edit.png`.
 
 ## Notes / limitations
 
@@ -69,7 +93,7 @@ regression tests in `src/lib/pdf/catalog-pdf.test.ts`.
   heroes render an honest typographic placeholder in the PDF (preview on
   the PDP still shows them). Seed media are local SVGs, so sandbox PDFs
   exercise the placeholder path; production JPG/PNG media embed normally.
-- Catalog PDF responses use `Cache-Control: public, max-age=300` with ETag
-  revalidation — a just-disabled catalog may be served from a browser/CDN
-  cache for up to 5 minutes (standard HTTP caching semantics).
+- Catalog PDF caching is precise (see SSOT addendum): `max-age=0,
+  must-revalidate` + content-addressed ETag. A downloaded PDF file itself is
+  of course a snapshot — re-downloading after an edit yields the new version.
 - JPG/WebP catalog export deferred per owner decision.

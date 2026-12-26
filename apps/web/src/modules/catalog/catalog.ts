@@ -35,29 +35,94 @@ export type CatalogProductRow = typeof products.$inferSelect;
 /** Bump when the PDF/HTML catalog layout changes (cache invalidation). */
 export const CATALOG_TEMPLATE_VERSION = 'catalog-v1';
 
+/** Fields of the product row that the catalog (preview + PDF) renders. */
+export type CatalogContentProduct = Pick<
+  CatalogProductRow,
+  | 'sku'
+  | 'slug'
+  | 'nameFa'
+  | 'brandName'
+  | 'supplySourceType'
+  | 'composition'
+  | 'widthCm'
+  | 'gsm'
+  | 'weightGrams'
+  | 'weaveType'
+  | 'colorFa'
+  | 'colorCode'
+  | 'pattern'
+  | 'texture'
+  | 'applicationFa'
+  | 'originCountry'
+  | 'sellingUnits'
+  | 'careInstructionsFa'
+  | 'techSpecs'
+>;
+
+/** Stable signature of the free-form techSpecs JSON (mirrors techSpecRows). */
+function techSpecsSignature(raw: unknown): string {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return '';
+  return Object.entries(raw as Record<string, unknown>)
+    .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${String(v)}`)
+    .join(';');
+}
+
 /**
- * ETag/cache key for the catalog of one product+variant. Depends on every
- * input that changes catalog content (product fields, media incl. hero and
- * variant assignment, template/version). Prices are excluded on purpose:
- * the catalog carries no sales section.
+ * ETag/cache key for the catalog of one product+variant — CONTENT-ADDRESSED
+ * (single source of truth): the key is a hash of every input the catalog
+ * actually renders (product fields, collection/category name, the resolved
+ * variant's name/code/suffix, media incl. hero flags and variant assignment,
+ * template/version, and the site/contact signature used for the QR/link and
+ * footer). It therefore changes IF AND ONLY IF the catalog content changes,
+ * regardless of which code path performed the edit — no reliance on
+ * timestamp-bumping discipline in mutation paths. Prices/stock/MOQ are
+ * excluded on purpose: the catalog carries no sales section.
  */
 export function catalogCacheKey(input: {
-  sku: string;
-  variantId: string | null;
-  productUpdatedAt: Date;
+  product: CatalogContentProduct;
+  categoryNameFa: string | null;
+  variant: Pick<CatalogVariantRow, 'id' | 'nameFa' | 'colorCode' | 'skuSuffix'> | null;
   catalogTemplate: string;
   media: Pick<CatalogMediaRow, 'id' | 'kind' | 'url' | 'variantId' | 'isCatalogHero' | 'sortOrder'>[];
+  /** SITE.url + contact channels: changes the QR target, links and footer. */
+  siteSignature?: string;
 }): string {
   const mediaSig = [...input.media]
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((m) => `${m.id}|${m.kind}|${m.url}|${m.variantId ?? ''}|${m.isCatalogHero ? 1 : 0}|${m.sortOrder}`)
     .join(';');
+  const p = input.product;
+  const unitsSig = Array.isArray(p.sellingUnits)
+    ? p.sellingUnits.filter((u): u is string => typeof u === 'string').join(',')
+    : '';
+  const v = input.variant;
   const raw = [
     CATALOG_TEMPLATE_VERSION,
-    input.sku,
-    input.variantId ?? '',
-    input.productUpdatedAt.toISOString(),
     input.catalogTemplate,
+    input.siteSignature ?? '',
+    p.sku,
+    p.slug,
+    p.nameFa ?? '',
+    p.brandName ?? '',
+    p.supplySourceType ?? '',
+    p.composition ?? '',
+    String(p.widthCm ?? ''),
+    String(p.gsm ?? ''),
+    String(p.weightGrams ?? ''),
+    p.weaveType ?? '',
+    p.colorFa ?? '',
+    p.colorCode ?? '',
+    p.pattern ?? '',
+    p.texture ?? '',
+    p.applicationFa ?? '',
+    p.originCountry ?? '',
+    p.careInstructionsFa ?? '',
+    unitsSig,
+    techSpecsSignature(p.techSpecs),
+    input.categoryNameFa ?? '',
+    v ? `${v.id}|${v.nameFa}|${v.colorCode ?? ''}|${v.skuSuffix ?? ''}` : '',
     mediaSig,
   ].join('::');
   return createHash('sha256').update(raw).digest('hex').slice(0, 32);
@@ -88,6 +153,7 @@ export async function getProductCatalog(
   db: Db,
   slug: string,
   variantId?: string | null,
+  siteSignature?: string,
 ): Promise<ProductCatalogData | null> {
   const [product] = await db.select().from(products).where(eq(products.slug, slug)).limit(1);
   if (!product || product.status !== 'active') return null;
@@ -129,11 +195,12 @@ export async function getProductCatalog(
     hero,
     completeness: catalogCompleteness({ composition: product.composition, widthCm: product.widthCm, hero }),
     cacheKey: catalogCacheKey({
-      sku: product.sku,
-      variantId: variant?.id ?? null,
-      productUpdatedAt: product.updatedAt,
+      product,
+      categoryNameFa: categoryRows[0]?.nameFa ?? null,
+      variant,
       catalogTemplate: product.catalogTemplate,
       media: mediaRows,
+      siteSignature,
     }),
     fileName: catalogFileName(product.sku, variant),
   };

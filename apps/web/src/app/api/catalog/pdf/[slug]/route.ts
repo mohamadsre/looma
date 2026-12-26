@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getDb } from '@/db/client';
 import { generateProductCatalogPdf } from '@/lib/pdf/catalog-pdf';
 import { getProductCatalog } from '@/modules/catalog/catalog';
-import { INSTAGRAM_URL, WHATSAPP_NUMBER } from '@/lib/site';
+import { INSTAGRAM_URL, SITE, WHATSAPP_NUMBER } from '@/lib/site';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,7 +33,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const refresh = url.searchParams.get('refresh') === '1';
 
   const db = await getDb();
-  const data = await getProductCatalog(db, decodeURIComponent(slug), variantId);
+  // The ETag is content-addressed (see catalogCacheKey); the site/contact
+  // signature is part of the content (QR target, footer links) so a config
+  // change invalidates cached PDFs too.
+  const siteSignature = `${SITE.url}|${WHATSAPP_NUMBER ?? ''}|${INSTAGRAM_URL ?? ''}`;
+  const data = await getProductCatalog(db, decodeURIComponent(slug), variantId, siteSignature);
   if (!data || !data.product.catalogEnabled) {
     return faError('کاتالوگ این کالا یافت نشد.', 404);
   }
@@ -45,8 +49,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   }
 
   const etag = `"${data.cacheKey}"`;
+  // Precise invalidation: gating (enabled/complete/valid variant) runs BEFORE
+  // the ETag check above, and responses use max-age=0 + must-revalidate, so
+  // a cached copy is only ever reused after revalidation against the current
+  // content hash — stale content is never served after a product edit.
   if (!refresh && request.headers.get('if-none-match') === etag) {
-    return new NextResponse(null, { status: 304, headers: { ETag: etag } });
+    return new NextResponse(null, {
+      status: 304,
+      headers: { ETag: etag, 'Cache-Control': 'public, max-age=0, must-revalidate' },
+    });
   }
 
   const generatedAt = new Date();
@@ -66,7 +77,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     headers: {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="${data.fileName}"`,
-      'Cache-Control': 'public, max-age=300',
+      'Cache-Control': 'public, max-age=0, must-revalidate',
       ETag: etag,
       'X-Catalog-Generated-At': generatedAt.toISOString(),
     },

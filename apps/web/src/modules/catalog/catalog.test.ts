@@ -99,27 +99,88 @@ describe('catalogFileName', () => {
   });
 });
 
-describe('catalogCacheKey', () => {
-  const base = {
+describe('catalogCacheKey (content-addressed, SSOT)', () => {
+  const product = {
     sku: 'LM-1001',
-    variantId: 'var1' as string | null,
-    productUpdatedAt: new Date('2026-01-01T00:00:00Z'),
+    slug: 'demo-fabric',
+    nameFa: 'پارچه نمایشی',
+    brandName: 'LOOMA',
+    supplySourceType: 'looma_exclusive',
+    composition: 'پلی‌استر ۷۰٪ / پنبه ۳۰٪',
+    widthCm: 140,
+    gsm: 420,
+    weightGrams: 588,
+    weaveType: 'بافت ساده',
+    colorFa: 'کرم',
+    colorCode: '#E8DFC8',
+    pattern: 'ساده',
+    texture: 'نرم',
+    applicationFa: 'مبلمان',
+    originCountry: 'ایران',
+    careInstructionsFa: 'خشکشویی ملایم',
+    sellingUnits: ['meter', 'roll'],
+    techSpecs: { آبرفت: '۲٪', تراکم: 120 } as Record<string, string | number>,
+  };
+  const variant = { id: 'var1', nameFa: 'کرم استخوانی', colorCode: '#E8DFC8', skuSuffix: '-CRM' };
+  const base = {
+    product,
+    categoryNameFa: 'پارچه مبلمان',
+    variant,
     catalogTemplate: 'classic',
     media: [media({ id: 'a' }), media({ id: 'b', sortOrder: 1 })],
+    siteSignature: 'https://looma.example|989120000000|https://instagram.example/looma',
   };
 
-  it('is stable for identical inputs', () => {
+  it('is stable for identical content (media copy, techSpecs key order)', () => {
     expect(catalogCacheKey(base)).toBe(catalogCacheKey({ ...base, media: [...base.media] }));
+    expect(
+      catalogCacheKey({ ...base, product: { ...product, techSpecs: { تراکم: 120, آبرفت: '۲٪' } } }),
+    ).toBe(catalogCacheKey(base));
   });
 
-  it('changes with media, hero flag, variant, template and product update', () => {
+  it('changes when any rendered product field changes', () => {
     const k = catalogCacheKey(base);
-    expect(catalogCacheKey({ ...base, variantId: 'var2' })).not.toBe(k);
-    expect(catalogCacheKey({ ...base, catalogTemplate: 'other' })).not.toBe(k);
-    expect(catalogCacheKey({ ...base, productUpdatedAt: new Date('2026-01-02T00:00:00Z') })).not.toBe(k);
+    const changes: Array<Partial<typeof product>> = [
+      { composition: 'پنبه ۱۰۰٪' },
+      { widthCm: 150 },
+      { gsm: 400 },
+      { weightGrams: 600 },
+      { weaveType: 'کجراه' },
+      { colorFa: 'مشکی' },
+      { colorCode: '#232323' },
+      { pattern: 'چهارخانه' },
+      { texture: 'زبر' },
+      { applicationFa: 'پوشاک' },
+      { originCountry: 'ترکیه' },
+      { careInstructionsFa: 'شستشو با دست' },
+      { brandName: 'برند دیگر' },
+      { supplySourceType: 'official_rep' },
+      { nameFa: 'نام دیگر' },
+      { slug: 'other-slug' },
+      { sellingUnits: ['meter'] },
+      { techSpecs: { آبرفت: '۳٪' } },
+    ];
+    for (const c of changes) {
+      expect(catalogCacheKey({ ...base, product: { ...product, ...c } })).not.toBe(k);
+    }
+  });
+
+  it('changes when category, variant, template, site or media change', () => {
+    const k = catalogCacheKey(base);
+    expect(catalogCacheKey({ ...base, categoryNameFa: 'پارچه روپوش' })).not.toBe(k);
+    expect(catalogCacheKey({ ...base, categoryNameFa: null })).not.toBe(k);
+    expect(catalogCacheKey({ ...base, variant: { ...variant, nameFa: 'زیتونی' } })).not.toBe(k);
+    expect(catalogCacheKey({ ...base, variant: { ...variant, colorCode: '#6B6F4E' } })).not.toBe(k);
+    expect(catalogCacheKey({ ...base, variant: { ...variant, skuSuffix: '-ZTN' } })).not.toBe(k);
+    expect(catalogCacheKey({ ...base, variant: null })).not.toBe(k);
+    expect(catalogCacheKey({ ...base, catalogTemplate: 'minimal' })).not.toBe(k);
+    expect(catalogCacheKey({ ...base, siteSignature: 'https://other.example||' })).not.toBe(k);
     expect(
       catalogCacheKey({ ...base, media: [media({ id: 'a' }), media({ id: 'b', sortOrder: 1, isCatalogHero: true })] }),
     ).not.toBe(k);
     expect(catalogCacheKey({ ...base, media: [media({ id: 'a' })] })).not.toBe(k);
+    expect(
+      catalogCacheKey({ ...base, media: [media({ id: 'a', url: '/changed.png' }), media({ id: 'b', sortOrder: 1 })] }),
+    ).not.toBe(k);
   });
 });
