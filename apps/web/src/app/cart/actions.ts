@@ -2,15 +2,17 @@
 
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { getDb } from '@/db/client';
-import { products, carts } from '@/db/schema';
+import { products, carts, cartItems } from '@/db/schema';
+import { effectiveOrderStep, qtySatisfiesStep } from '@/lib/pricing-core';
 import { getSessionCustomer } from '@/lib/auth';
 import type { SellingUnit } from '@/modules/catalog/types';
 import {
+  CartValidationError,
   attachUserToCart,
   createCart,
   getCartByGuestToken,
@@ -109,7 +111,12 @@ export async function addToCartAction(formData: FormData) {
   // Keep carts row fresh for "latest cart" resolution.
   await db.update(carts).set({ updatedAt: new Date() }).where(eq(carts.id, cart.id));
 
-  await upsertCartItem(db, cart.id, { productId, variantId: variantId ?? null, unit, qty });
+  try {
+    await upsertCartItem(db, cart.id, { productId, variantId: variantId ?? null, unit, qty }, { validateStep: true });
+  } catch (err) {
+    if (err instanceof CartValidationError) redirect(`/products/${slug}?error=invalid_step`);
+    throw err;
+  }
   revalidatePath('/cart');
   redirect('/cart');
 }
@@ -120,8 +127,22 @@ export async function updateQtyAction(formData: FormData) {
   if (!itemId || !Number.isInteger(qty) || qty < 0 || qty > 100000) return;
   // Scope to the caller's own cart (guest cookie or account) — IDOR guard.
   const { db, cart } = await ensureCurrentCart();
+  if (qty > 0) {
+    const [item] = await db
+      .select()
+      .from(cartItems)
+      .where(and(eq(cartItems.id, itemId), eq(cartItems.cartId, cart.id)))
+      .limit(1);
+    if (!item) return;
+    const [product] = await db.select().from(products).where(eq(products.id, item.productId)).limit(1);
+    if (product) {
+      const step = effectiveOrderStep(product.orderStep, item.unit);
+      if (!qtySatisfiesStep(qty, step)) redirect('/cart?error=invalid_step');
+      if (item.unit !== 'sample' && qty < product.moq) redirect('/cart?error=below_moq');
+    }
+  }
   await updateCartItemQty(db, cart.id, itemId, qty);
-  revalidatePath('/cart');
+  redirect('/cart');
 }
 
 export async function removeItemAction(formData: FormData) {

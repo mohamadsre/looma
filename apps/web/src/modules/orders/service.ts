@@ -16,7 +16,9 @@ import {
 } from '@/db/schema';
 import type { SellingUnit } from '@/modules/catalog/types';
 import { getAvailabilityMap } from '@/modules/inventory/service';
-import { resolveUnitPrice, type Audience } from '@/modules/pricing/service';
+import { resolvePriceDetail, type Audience } from '@/modules/pricing/service';
+import { formatNumber } from '@/lib/format';
+import { effectiveOrderStep, qtySatisfiesStep } from '@/lib/pricing-core';
 
 export class OrderError extends Error {
   constructor(public code: string, message: string) {
@@ -253,6 +255,7 @@ export async function createOrderFromCart(
       unit: SellingUnit;
       qty: number;
       unitPrice: number;
+      tierMinQty: number | null;
       supplySource: string;
       verificationStatus: string;
       lotId: string | null;
@@ -267,15 +270,21 @@ export async function createOrderFromCart(
       const allowed = (product.sellingUnits as SellingUnit[]) ?? [];
       if (!allowed.includes(unit)) throw new OrderError('invalid_unit', `واحد فروش ${product.sku} نامعتبر است.`);
       if (item.qty < product.moq) throw new OrderError('below_moq', `تعداد سفارش ${product.sku} کمتر از حداقل است.`);
+      const step = effectiveOrderStep(product.orderStep, unit);
+      if (!qtySatisfiesStep(item.qty, step)) {
+        throw new OrderError('invalid_step', `تعداد سفارش ${product.sku} باید مضرب ${formatNumber(step)} باشد.`);
+      }
 
-      const unitPrice = await resolveUnitPrice(t, {
+      const resolved = await resolvePriceDetail(t, {
         productId: product.id,
         audience: args.audience,
         unit,
         qty: item.qty,
         customerId: args.customerId,
+        wholesaleEnabled: product.wholesaleEnabled,
       });
-      if (unitPrice == null) throw new OrderError('unpriced', `برای ${product.sku} قیمت این واحد/تعداد ثبت نشده است.`);
+      if (resolved == null) throw new OrderError('unpriced', `برای ${product.sku} قیمت این واحد/تعداد ثبت نشده است.`);
+      const unitPrice = resolved.unitPriceToman;
 
       const avail = availability.get(product.id);
       const status = avail?.status ?? 'unavailable';
@@ -338,6 +347,7 @@ export async function createOrderFromCart(
         unit,
         qty: item.qty,
         unitPrice,
+        tierMinQty: resolved.tierMinQty,
         supplySource,
         verificationStatus,
         lotId,
@@ -391,6 +401,7 @@ export async function createOrderFromCart(
         unit: p.unit,
         qty: p.qty,
         unitPriceToman: p.unitPrice,
+        tierMinQty: p.tierMinQty,
         lineTotalToman: p.unitPrice * p.qty,
         purchaseCostToman: p.purchaseCostToman,
         supplierId: p.supplierId,

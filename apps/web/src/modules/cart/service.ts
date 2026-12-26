@@ -8,7 +8,15 @@ import {
   productVariants,
 } from '@/db/schema';
 import type { SellingUnit } from '@/modules/catalog/types';
-import { resolveUnitPrice, type Audience } from '@/modules/pricing/service';
+import { resolvePriceDetail, type Audience } from '@/modules/pricing/service';
+import { effectiveOrderStep, qtySatisfiesStep } from '@/lib/pricing-core';
+
+/** Raised when a quantity violates the product order step (MVP Phase 5). */
+export class CartValidationError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+  }
+}
 
 export async function createCart(db: Db, guestToken: string, userId?: string | null, customerId?: string | null) {
   const [cart] = await db
@@ -84,6 +92,7 @@ export async function upsertCartItem(
   db: Db,
   cartId: string,
   args: { productId: string; variantId?: string | null; unit: SellingUnit; qty: number },
+  opts?: { validateStep?: boolean },
 ) {
   const existing = await db
     .select()
@@ -96,10 +105,18 @@ export async function upsertCartItem(
       ),
     );
   const match = existing.find((i) => (i.variantId ?? null) === (args.variantId ?? null));
+  const resultingQty = (match?.qty ?? 0) + args.qty;
+  if (opts?.validateStep) {
+    const [product] = await db.select().from(products).where(eq(products.id, args.productId)).limit(1);
+    const step = effectiveOrderStep(product?.orderStep, args.unit);
+    if (product && !qtySatisfiesStep(resultingQty, step)) {
+      throw new CartValidationError('invalid_step', 'تعداد انتخابی مضرب گام سفارش کالا نیست.');
+    }
+  }
   if (match) {
     await db
       .update(cartItems)
-      .set({ qty: match.qty + args.qty, updatedAt: new Date() })
+      .set({ qty: resultingQty, updatedAt: new Date() })
       .where(eq(cartItems.id, match.id));
     return match.id;
   }
@@ -138,6 +155,9 @@ export type CartViewItem = {
   qty: number;
   unitPriceToman: number | null;
   lineTotalToman: number | null;
+  /** Applied pricing tier minimum (null = per-customer price). */
+  tierMinQty: number | null;
+  orderStep: number;
 };
 
 export async function getCartView(
@@ -168,13 +188,15 @@ export async function getCartView(
       .orderBy(productMedia.sortOrder)
       .limit(1);
     const unit = row.item.unit as SellingUnit;
-    const unitPrice = await resolveUnitPrice(db, {
+    const resolved = await resolvePriceDetail(db, {
       productId: row.product.id,
       audience,
       unit,
       qty: row.item.qty,
       customerId,
+      wholesaleEnabled: row.product.wholesaleEnabled,
     });
+    const unitPrice = resolved?.unitPriceToman ?? null;
     const lineTotal = unitPrice != null ? unitPrice * row.item.qty : null;
     if (lineTotal == null) hasUnpriced = true;
     else subtotal += lineTotal;
@@ -190,6 +212,8 @@ export async function getCartView(
       qty: row.item.qty,
       unitPriceToman: unitPrice,
       lineTotalToman: lineTotal,
+      tierMinQty: resolved?.tierMinQty ?? null,
+      orderStep: row.product.orderStep,
     });
   }
   return { items, subtotalToman: subtotal, hasUnpriced };

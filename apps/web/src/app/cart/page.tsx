@@ -6,7 +6,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Container } from '@/components/ui/container';
 import { Heading, Text } from '@/components/ui/typography';
-import { formatToman } from '@/lib/format';
+import { formatNumber, formatToman } from '@/lib/format';
+import { effectiveOrderStep } from '@/lib/pricing-core';
 import { whatsappUrl } from '@/lib/site';
 import { getSessionCustomer } from '@/lib/auth';
 import { getCartView } from '@/modules/cart/service';
@@ -17,8 +18,13 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = { title: 'سبد خرید' };
 
-export default async function CartPage() {
+export default async function CartPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   const db = await getDb();
+  const { error } = await searchParams;
   const cartId = await getOptionalCartId();
 
   let audience: 'retail' | 'professional' | 'wholesale' = 'retail';
@@ -43,6 +49,16 @@ export default async function CartPage() {
   return (
     <Container className="py-10 lg:py-14">
       <Heading as="h1">سبد خرید</Heading>
+      {error === 'invalid_step' && (
+        <p role="alert" className="mt-4 rounded-lg border border-error/40 bg-error/10 px-4 py-3 text-sm font-bold text-error">
+          تعداد انتخابی باید مضرب گام سفارش کالا باشد؛ مقدار را اصلاح کنید.
+        </p>
+      )}
+      {error === 'below_moq' && (
+        <p role="alert" className="mt-4 rounded-lg border border-error/40 bg-error/10 px-4 py-3 text-sm font-bold text-error">
+          تعداد انتخابی کمتر از حداقل سفارش این کالا است.
+        </p>
+      )}
       {audience !== 'retail' && (
         <p className="mt-3">
           <Badge tone="demo">
@@ -97,8 +113,14 @@ export default async function CartPage() {
                       برای این واحد/تعداد قیمت ثبت نشده است؛ ممکن است پس از تأیید تأمین‌کننده مشخص شود.
                     </p>
                   )}
+                  {item.tierMinQty != null && item.tierMinQty > 1 && (
+                    <p className="mt-1 text-sm font-bold text-cypress">
+                      پلهٔ قیمت عمده: از {formatNumber(item.tierMinQty)}{' '}
+                      {SELLING_UNIT_LABELS_FA[item.unit as SellingUnit]} به بالا
+                    </p>
+                  )}
                   <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <form action={updateQtyAction} className="flex items-center gap-2">
+                    <form action={updateQtyAction} noValidate className="flex items-center gap-2">
                       <input type="hidden" name="itemId" value={item.id} />
                       <label htmlFor={`qty-${item.id}`} className="text-sm font-bold text-charcoal">
                         تعداد
@@ -108,7 +130,7 @@ export default async function CartPage() {
                         name="qty"
                         type="number"
                         min={0}
-                        step={1}
+                        step={effectiveOrderStep(item.orderStep, item.unit)}
                         defaultValue={item.qty}
                         className="h-10 w-24 rounded-lg border border-hairline px-2 text-center font-mono text-charcoal focus:border-gold focus:outline-none"
                       />
